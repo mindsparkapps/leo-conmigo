@@ -178,7 +178,14 @@ De las voces nuevas 401 a 600 el usuario marcó 10. Van en `data/voces/correccio
 
 `guau` y `miau` siguieron con el mismo problema (algo menos) con contexto de palabra. Como la sílaba y la palabra suenan igual, se copiaron los mp3 de las sílabas ya aprobadas (`silabas/guau.mp3` → `guau.mp3`, `silabas/miau.mp3` → `miau.mp3`) en vez de seguir probando: es gratis y ya se sabe que suenan bien. Si una palabra suena igual que una sílaba aprobada (o al revés), copiar antes de regenerar.
 
+### «r» suave en sílabas que no van al principio (28 de noviembre de 2026)
+
+Una sílaba suelta como `ro` suena con «rr» (rodada, como en «rosa»); en «di-ne-ro» debe ser suave. `data/voces/silabas/suave/` tiene la versión suave de las 96 sílabas con una sola «r» (ra, re, ri, ro, ru, rai, ran…). Se usa solo cuando la sílaba no va al principio de la palabra ni después de n, l o s (`esRSuave` en `js/core/r-suave.js`; `rutaDeSilabaEnPalabra` en `js/silabas-voz.js`; Escritura la usa al decir cada pieza). Se generan con `node herramientas/generar-r-suave.mjs`: la voz dice una palabra con la sílaba al final precedida de «pa» («paro», «para»…), se detecta con ffmpeg el golpe de lengua (una sola caída de energía) y se recorta desde ahí. Lo que se probó y NO sirvió: la sílaba sola con contexto (`previous_text`) salía con 1 a 4 vibraciones al azar; `ɾo` y `ró` salían rodadas. `rap` y `rehin` no salieron suaves y se quedan con la rodada. Para repetir una: `node herramientas/generar-r-suave.mjs ro`.
+
 ## Revisar a oído
+
+El menú **Probar palabras** (modo adulto, `#/adulto/revision-palabras`) lista las 846 palabras (lista inicial y banco de Escritura), paginadas, con «Palabra» y «Sílabas» para oírlas y tres aprobaciones por palabra (imagen, palabra, lectura por sílabas) más «Todo»; tiene filtros por aprobación y por origen. Lo aprobado se guarda en la meta `revision-palabras` del dispositivo.
+
 
 La app tiene en Ajustes (modo adulto) el panel **«Revisar las voces»**: reproduce todas las grabaciones seguidas, con pausa, retroceso de 10 s y barra, y permite marcar las malas y copiar la lista («N.º 139 de 280 (tramo) · Sílaba: go»). Para regenerar una mala: borrar su mp3 (o sobrescribirlo) y pedirla otra vez con `language_code: "es"`. Una sílaba suelta puede sonar rara; si pasa, probar escribiéndola de otra forma (por ejemplo con una vocal de apoyo) y regenerar.
 

@@ -5,6 +5,8 @@ import { silabear } from './silabas.js';
 import { normalizarAlbum } from './album.js';
 import { IDS_DE_NIVELES } from './escritura/niveles.js';
 import { AJUSTES_CALENDARIO_POR_DEFECTO, normalizarAjustesCalendario } from './calendario.js';
+import { TRANSICION_POR_DEFECTO, normalizarTransicion } from './transicion.js';
+import { PARTICULAS_POR_DEFECTO, normalizarParticulas } from './particulas.js';
 
 /** Ajustes del modo Escritura (Ampliación 5). Todo es del curso salvo `nivelEscritura` y `palabrasPorSesion` (los calcula el alumno). */
 export const AJUSTES_ESCRITURA_POR_DEFECTO = Object.freeze({
@@ -45,6 +47,14 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   }),
   escritura: AJUSTES_ESCRITURA_POR_DEFECTO,
   calendario: AJUSTES_CALENDARIO_POR_DEFECTO, // meta diaria y caritas del calendario de estudio
+  transicion: TRANSICION_POR_DEFECTO, // estilo y color de la transición de burbujas
+  particulas: PARTICULAS_POR_DEFECTO, // tamaño y dispersión de las chispas al tocar
+  volumenRSuaveSilabas: Object.freeze({}), // { sílaba: % } ajuste propio de cada sílaba con «r» suave (se multiplica por el general)
+  baseRSuaveSilabas: Object.freeze({}), // { sílaba: % } el volumen que el adulto tomó como «100 %» del deslizador de esa sílaba (solo para la pantalla)
+  // sílabas con «r» suave que ya suenan bien y se quitaron de la lista de ejemplos (antes `ejemplosRListos`: se dejó de leer el
+  // 2026-11-28 para que todas vuelvan a aparecer, porque una se marcó sin querer)
+  ejemplosRBien: Object.freeze([]),
+  volumenRSuave: 100, // % de ajuste fino del volumen de las sílabas con «r» suave (ra, re, ri, ro, ru…), ya igualadas con las demás (50 a 300)
 });
 
 export const AJUSTES_AUTOMATICOS = Object.freeze([
@@ -57,7 +67,19 @@ const dentroDe = (valor, permitidos, porDefecto) => (permitidos.includes(valor) 
 
 const listaDe = (valor, valido) => [...new Set((Array.isArray(valor) ? valor : []).filter(valido))];
 
-/** Completa y acota los ajustes de escritura (nunca devuelve valores fuera de rango). */
+/** { sílaba: % } con el ajuste propio de cada sílaba con «r» suave (50 a 300, encima del general); el 100 % no se guarda. */
+export function normalizarVolumenesPorSilaba(entrada) {
+  const salida = {};
+  if (entrada && typeof entrada === 'object') {
+    for (const [silaba, valor] of Object.entries(entrada)) {
+      const n = limitar(entero(valor, 100), 5, 300);
+      if (n !== 100 && /^[\p{L}]{1,6}(@\d)?$/u.test(silaba)) salida[silaba.toLowerCase()] = n; // «sílaba@2»: grabación rehecha
+    }
+  }
+  return salida;
+}
+
+/** Completa y acota los ajustes de escritura(nunca devuelve valores fuera de rango). */
 export function normalizarAjustesEscritura(entrada) {
   const e = { ...AJUSTES_ESCRITURA_POR_DEFECTO, ...(entrada && typeof entrada === 'object' ? entrada : {}) };
   const esNivel = (id) => IDS_DE_NIVELES.includes(id);
@@ -104,6 +126,13 @@ export function normalizarAjustes(ajustes = {}) {
   a.automaticos = Object.fromEntries(AJUSTES_AUTOMATICOS.map((clave) => [clave, automaticos[clave] !== false]));
   a.escritura = normalizarAjustesEscritura(a.escritura);
   a.calendario = normalizarAjustesCalendario(a.calendario);
+  a.transicion = normalizarTransicion(a.transicion);
+  a.particulas = normalizarParticulas(a.particulas);
+  a.volumenRSuave = limitar(entero(a.volumenRSuave, 100), 50, 300);
+  a.volumenRSuaveSilabas = normalizarVolumenesPorSilaba(a.volumenRSuaveSilabas);
+  a.baseRSuaveSilabas = normalizarVolumenesPorSilaba(a.baseRSuaveSilabas);
+  delete a.ejemplosRListos;
+  a.ejemplosRBien = [...new Set((Array.isArray(a.ejemplosRBien) ? a.ejemplosRBien : []).filter((s) => typeof s === 'string' && /^[\p{L}]{1,6}(@\d)?$/u.test(s)))].slice(0, 300);
   return a;
 }
 

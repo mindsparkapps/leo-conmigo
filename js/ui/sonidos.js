@@ -116,9 +116,10 @@ export function sonidoPagina(retraso = 0, variacion = 0) {
 }
 
 // ---------- Paso de página con grabaciones (efectos de sonido de ElevenLabs, ver herramientas/generar-sonidos.mjs) ----------
-// Cada hoja que gira suena como UNA página (hay tres variantes): al pasar 2 o 3 hojas se oyen 2 o 3 páginas, no un hojeo.
+// Cada hoja que gira suena como UNA página: al pasar 2 o 3 hojas se oyen 2 o 3 páginas, no un hojeo.
 
-const ARCHIVOS_DE_PAGINA = Object.freeze(['data/sonidos/pagina-1.mp3', 'data/sonidos/pagina-2.mp3', 'data/sonidos/pagina-3.mp3']);
+const ARCHIVOS_DE_PAGINA = Object.freeze(['data/sonidos/pagina.mp3']); // la variante elegida a oído; cada hoja varía en velocidad y volumen
+const VOLUMEN_PAGINA = 0.4; // volumen general del paso de página (1 = el máximo parejo de las muestras)
 const HOJAS_CON_SONIDO = 6; // como mucho este número de sonidos por movimiento (en un salto largo se reparten)
 const sonidosDePagina = [];
 let cargandoPaginas = false;
@@ -175,29 +176,47 @@ export function sonidoPasoDePagina(cantidad = 1, esperas = []) {
       let v = Math.floor(Math.random() * sonidosDePagina.length);
       if (sonidosDePagina.length > 1 && v === ultimaVariante) v = (v + 1) % sonidosDePagina.length;
       ultimaVariante = v;
-      const s = sonidosDePagina[v];
-      const t = c.currentTime + Math.max(0, espera);
-      const rapidez = 0.94 + Math.random() * 0.14;
-      const dura = s.duracion / rapidez;
-      const fuente = c.createBufferSource();
-      fuente.buffer = s.buffer;
-      fuente.playbackRate.value = rapidez;
-      const alto = c.createBiquadFilter();
-      alto.type = 'highpass';
-      alto.frequency.value = 180;
-      const bajo = c.createBiquadFilter();
-      bajo.type = 'lowpass';
-      bajo.frequency.value = 9000;
-      const g = c.createGain();
-      const volumen = Math.min(1, s.ganancia * (0.8 + Math.random() * 0.2));
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(volumen, t + 0.01);
-      g.gain.setValueAtTime(volumen, t + Math.max(0.011, dura - 0.05));
-      g.gain.linearRampToValueAtTime(0.0001, t + dura);
-      fuente.connect(alto).connect(bajo).connect(g).connect(c.destination);
-      fuente.start(t, s.desde, s.duracion);
+      tocarMuestra(c, sonidosDePagina[v], c.currentTime + Math.max(0, espera), { rapidez: 0.64 + Math.random() * 0.08 });
     }
   } catch { /* sin audio */ }
+}
+
+/**
+ * Toca una muestra de página. Con `filtrado` (lo normal) la pasa por el tratamiento del libro: más grave, sin agudos, con cuerpo y
+ * volumen general; sin él suena tal como llegó de ElevenLabs (solo recortada y a volumen parejo), para comparar.
+ */
+function tocarMuestra(c, s, t, { rapidez = 1, filtrado = true } = {}) {
+  const dura = s.duracion / rapidez;
+  const fuente = c.createBufferSource();
+  fuente.buffer = s.buffer;
+  fuente.playbackRate.value = rapidez;
+  const g = c.createGain();
+  const volumen = Math.min(1, s.ganancia * (0.8 + Math.random() * 0.2)) * (filtrado ? VOLUMEN_PAGINA : 0.5);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(volumen, t + 0.01);
+  g.gain.setValueAtTime(volumen, t + Math.max(0.011, dura - 0.05));
+  g.gain.linearRampToValueAtTime(0.0001, t + dura);
+  if (!filtrado) {
+    fuente.connect(g).connect(c.destination);
+  } else {
+    const alto = c.createBiquadFilter();
+    alto.type = 'highpass';
+    alto.frequency.value = 140;
+    const agudos = c.createBiquadFilter(); // baja los agudos que cansan sin apagar el roce del papel
+    agudos.type = 'highshelf';
+    agudos.frequency.value = 1500;
+    agudos.gain.value = -14;
+    const cuerpo = c.createBiquadFilter(); // realza el cuerpo grave-medio de la hoja
+    cuerpo.type = 'peaking';
+    cuerpo.frequency.value = 450;
+    cuerpo.Q.value = 0.8;
+    cuerpo.gain.value = 5;
+    const bajo = c.createBiquadFilter();
+    bajo.type = 'lowpass';
+    bajo.frequency.value = 3200;
+    fuente.connect(alto).connect(agudos).connect(cuerpo).connect(bajo).connect(g).connect(c.destination);
+  }
+  fuente.start(t, s.desde, s.duracion);
 }
 
 /** Una lámina que se desliza hacia afuera: «fiuuu» corto y un toque de papel. */

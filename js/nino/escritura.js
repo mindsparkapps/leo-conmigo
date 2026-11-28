@@ -10,6 +10,8 @@
 //  - Mismo premio que la lectura al terminar la sesión; una sesión a medias se guarda con `interrumpida: true`.
 
 import { el } from '../ui/dom.js';
+import { cubrir, descubrir } from '../ui/transicion.js';
+import { rutaDeSilaba, rutaDeSilabaEnPalabra } from '../silabas-voz.js';
 import { cargarAdministradores, deshabilitarAdulto, esAdministrador } from '../acceso.js';
 import { NOMBRE_APP } from '../config.js';
 import { obtenerStore, perfilActivo } from '../contexto.js';
@@ -157,7 +159,21 @@ async function iniciar({ vista, area, ir, sesion, prueba: pruebaForzada }) {
   if (ajustes.intensidadCelebracion !== 'ninguna') prepararAvatar();
   const hablar = (texto) => (ajustes.sonido ? hablarTexto(texto, { velocidad: ajustes.velocidadVoz }) : Promise.resolve(false));
   // La pieza se dice en minúscula para que use la grabación de la sílaba («Ma» de una oración suena como «ma»)
-  const decirPieza = (texto, unidad) => hablar(unidad === 'silaba' ? String(texto).toLowerCase() : texto);
+  // `indice`: el hueco de la palabra donde va la sílaba. Con él se sabe si lleva «r» suave (di-ne-ro, no «dinerro»): esa sílaba suena
+  // con otra grabación que la suelta «ro» (rodada). Sin él (o en frases y textos, donde hay varias palabras) suena la suelta.
+  const decirPieza = (texto, unidad, indice = -1) => {
+    if (unidad !== 'silaba') return hablar(texto);
+    const visual = ctl.actual();
+    const deUnaPalabra = !visual.elemento?.esFrase && !visual.elemento?.esTexto;
+    const ruta = deUnaPalabra && indice >= 0 ? rutaDeSilabaEnPalabra(visual.huecos, indice) : null;
+    return ajustes.sonido ? hablarTexto(String(texto).toLowerCase(), { velocidad: ajustes.velocidadVoz, ruta }) : Promise.resolve(false);
+  };
+  /** El hueco que corresponde a una pieza que se escucha en la bandeja: el primero con su texto (con «r» suave si hay uno así). */
+  const huecoDePieza = (visual, texto) => {
+    const t = String(texto).toLowerCase();
+    const iguales = visual.huecos.map((h, k) => (String(h).toLowerCase() === t ? k : -1)).filter((k) => k >= 0);
+    return iguales.find((k) => rutaDeSilabaEnPalabra(visual.huecos, k) !== rutaDeSilaba(t)) ?? iguales[0] ?? -1;
+  };
 
   /** Dice lo que se ve de modelo: la palabra (con su grabación o la voz de la app), la frase o el texto completo. */
   function decirModelo() {
@@ -281,7 +297,7 @@ async function iniciar({ vista, area, ir, sesion, prueba: pruebaForzada }) {
     const ficha = visual.fichas.find((f) => f.id === fichaId);
     ctl.escuchar(fichaId, ahora()); // se anota en `escuchasPieza`: no es un error
     turno += 1;
-    if (ficha) decirPieza(ficha.texto, visual.unidad);
+    if (ficha) decirPieza(ficha.texto, visual.unidad, huecoDePieza(visual, ficha.texto));
   }
 
   function alSoltar({ fichaId, hueco, forma }) {
@@ -300,7 +316,7 @@ async function iniciar({ vista, area, ir, sesion, prueba: pruebaForzada }) {
       ultimaAyuda = r.ayuda ? `${r.ayuda.hueco}` : null;
       if (r.completo) { completar(r); return; }
       turno += 1;
-      if (ficha) decirPieza(ficha.texto, visual.unidad); // la pieza que acaba de poner suena
+      if (ficha) decirPieza(ficha.texto, visual.unidad, hueco); // la pieza que acaba de poner suena
       return;
     }
     // incorrecto: sin sonido de error, sin vibración. La pieza vuelve; tras 2 errores en la caja se ilumina la correcta y se dice.
@@ -309,7 +325,7 @@ async function iniciar({ vista, area, ir, sesion, prueba: pruebaForzada }) {
     if (r.ayuda && ultimaAyuda !== `${r.ayuda.hueco}`) {
       ultimaAyuda = `${r.ayuda.hueco}`;
       turno += 1;
-      decirPieza(visual.huecos[r.ayuda.hueco], visual.unidad);
+      decirPieza(visual.huecos[r.ayuda.hueco], visual.unidad, r.ayuda.hueco);
     }
   }
 
@@ -323,7 +339,7 @@ async function iniciar({ vista, area, ir, sesion, prueba: pruebaForzada }) {
     detener();
     for (let i = 0; i < visual.huecos.length; i++) {
       manejador.resaltarCaja(i);
-      await Promise.all([decirPieza(visual.huecos[i], visual.unidad), esperar(DURACION_MINIMA_SILABA_MS)]);
+      await Promise.all([decirPieza(visual.huecos[i], visual.unidad, i), esperar(DURACION_MINIMA_SILABA_MS)]);
       if (!sigue()) return;
       await esperar(PAUSA_ENTRE_SILABAS_MS);
       if (!sigue()) return;
@@ -348,8 +364,12 @@ async function iniciar({ vista, area, ir, sesion, prueba: pruebaForzada }) {
     if (r.guardar.nivel) guardar(() => store.guardar('niveles', r.guardar.nivel));
     guardar(() => store.guardar('respuestas', r.guardar.respuesta)); // registro fino
     if (r.terminada) { await finalizar(); return; }
+    // entre una palabra y la siguiente, las burbujas tapan el ensayo que termina y revelan el nuevo (`cerrando` sigue puesto)
+    await cubrir({ rapida: true });
+    if (!sesion.vivo) { descubrir({ rapida: true }); return; }
     cerrando = false;
     mostrar(r.siguiente);
+    descubrir({ rapida: true });
   }
 
   async function finalizar() {

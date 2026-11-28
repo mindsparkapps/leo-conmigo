@@ -1,7 +1,7 @@
 // Reproducción de voz: grabación del adulto (prioridad) o voz sintética es-CL (respaldo).
 
 import { rutaDeFrase } from './frases-voz.js';
-import { rutaDeSilaba } from './silabas-voz.js';
+import { rutaDeSilaba, archivoDeSilaba, silabaDeClaveSuave } from './silabas-voz.js';
 
 const PREFERIDAS = ['es-CL', 'es-419', 'es-US', 'es-MX', 'es-ES'];
 const normalizarLang = (lang) => String(lang ?? '').replace('_', '-').toLowerCase();
@@ -68,6 +68,31 @@ export function desbloquearAudio() {
 }
 
 let reproductor = null;
+
+// Las sílabas con «r» suave (data/voces/silabas/suave/) ya están igualadas con las demás (herramientas/igualar-r-suave.mjs); este
+// porcentaje es un ajuste fino (100 = tal cual, de 50 a 300). Ajustes lo cambia con `configurarVolumenRSuave`.
+let gananciaRSuave = 1;
+// Además cada sílaba con «r» suave puede llevar su propio ajuste (por archivo: «ro.mp3» → 1,2), que se multiplica por el general.
+let gananciaPorArchivo = {};
+export function configurarVolumenRSuave(porcentaje, porSilaba) {
+  const n = Number(porcentaje);
+  gananciaRSuave = Number.isFinite(n) ? Math.min(3, Math.max(0.5, n / 100)) : 1;
+  if (porSilaba && typeof porSilaba === 'object') {
+    gananciaPorArchivo = {};
+    for (const [clave, pct] of Object.entries(porSilaba)) {
+      const silaba = silabaDeClaveSuave(clave); // null: ajuste de una grabación anterior que se rehízo
+      if (!silaba) continue;
+      const p = Number(pct);
+      if (Number.isFinite(p)) gananciaPorArchivo[archivoDeSilaba(silaba)] = Math.min(3, Math.max(0.05, p / 100));
+    }
+  }
+}
+const esRSuave = (ruta) => typeof ruta === 'string' && ruta.includes('/silabas/suave/');
+const gananciaDeRuta = (ruta) => {
+  if (!esRSuave(ruta)) return 1;
+  const archivo = ruta.split('/').pop().replace(/\.mp3$/, '');
+  return gananciaRSuave * (gananciaPorArchivo[archivo] ?? 1);
+};
 // Sube cada vez que algo de afuera pide un sonido nuevo o corta el actual: así una frase en curso
 // (que dice palabra por palabra) se da cuenta y deja de seguir. Lo que hace la propia frase por
 // dentro no lo sube (usa las versiones "internas").
@@ -88,14 +113,15 @@ export function detener() {
   pararSonido();
 }
 
-async function hablarTextoInterno(texto, { velocidad = 1 } = {}) {
+async function hablarTextoInterno(texto, { velocidad = 1, ruta: rutaPropia = null } = {}) {
   if (!String(texto ?? '').trim()) return false;
-  // Las frases fijas de la app (consignas, felicitaciones, tienda, álbum) tienen su grabación
-  const ruta = rutaDeFrase(texto) ?? rutaDeSilaba(texto);
+  // Las frases fijas de la app (consignas, felicitaciones, tienda, álbum) tienen su grabación; una `ruta` explícita manda
+  // (la sílaba con «r» suave de «dinero» no es la grabación de la sílaba suelta «ro»)
+  const ruta = rutaPropia ?? rutaDeFrase(texto) ?? rutaDeSilaba(texto);
   if (ruta) {
     try {
-      const respuesta = await fetch(ruta);
-      if (respuesta.ok && (await reproducirBlobInterno(await respuesta.blob(), { velocidad, texto, ruta }))) return true;
+      const blob = await blobDeRuta(ruta);
+      if (blob && (await reproducirBlobInterno(blob, { velocidad, texto, ruta }))) return true;
     } catch { /* sin el archivo o sin red: voz sintética */ }
   }
   if (!hayVozSintetica()) return false;
@@ -148,9 +174,102 @@ export async function conTipoDeAudio(blob) {
   return tipo ? new Blob([blob], { type: tipo }) : blob;
 }
 
+// El volumen propio de una sílaba (la «r» suave) se aplica AL ARCHIVO antes de sonar: se decodifica, se le aplica la ganancia y el
+// limitador en un OfflineAudioContext (sin salida al parlante) y se convierte a WAV, que suena por un <audio> normal como todas las
+// demás sílabas. Antes la ganancia se aplicaba en vivo con un AudioContext: esa sílaba salía por otra vía de audio del navegador, que
+// se abría o despertaba justo al sonar (un «clic» antes de la sílaba) y no sonaba igual la primera vez que la segunda.
+const conGanancia = new Map(); // `${ruta}|${ganancia}` -> Promise<Blob WAV>
+const FUNDIDO_S = 0.004; // entrada y salida suaves para que el corte no haga «clic»
+
+function aWav(buffer) {
+  const canales = buffer.numberOfChannels;
+  const n = buffer.length;
+  const datos = new DataView(new ArrayBuffer(44 + n * canales * 2));
+  const escribir = (pos, texto) => { for (let i = 0; i < texto.length; i++) datos.setUint8(pos + i, texto.charCodeAt(i)); };
+  escribir(0, 'RIFF'); datos.setUint32(4, 36 + n * canales * 2, true); escribir(8, 'WAVE');
+  escribir(12, 'fmt '); datos.setUint32(16, 16, true); datos.setUint16(20, 1, true); datos.setUint16(22, canales, true);
+  datos.setUint32(24, buffer.sampleRate, true); datos.setUint32(28, buffer.sampleRate * canales * 2, true);
+  datos.setUint16(32, canales * 2, true); datos.setUint16(34, 16, true);
+  escribir(36, 'data'); datos.setUint32(40, n * canales * 2, true);
+  const c = Array.from({ length: canales }, (_, k) => buffer.getChannelData(k));
+  let pos = 44;
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < canales; k++) {
+      const v = Math.max(-1, Math.min(1, c[k][i]));
+      datos.setInt16(pos, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+      pos += 2;
+    }
+  }
+  return new Blob([datos], { type: 'audio/wav' });
+}
+
+/** La grabación con la ganancia ya aplicada (WAV), o null si el navegador no puede (entonces suena sin el ajuste). */
+function blobConGanancia(blob, ganancia, ruta) {
+  const OAC = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
+  if (!OAC) return Promise.resolve(null);
+  const clave = `${ruta}|${ganancia}`;
+  if (!conGanancia.has(clave)) {
+    conGanancia.set(clave, (async () => {
+      try {
+        const original = await new OAC(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+        const fuera = new OAC(original.numberOfChannels, original.length, original.sampleRate);
+        const fuente = fuera.createBufferSource();
+        fuente.buffer = original;
+        const g = fuera.createGain();
+        const fin = original.duration;
+        g.gain.setValueAtTime(0, 0);
+        g.gain.linearRampToValueAtTime(ganancia, FUNDIDO_S);
+        g.gain.setValueAtTime(ganancia, Math.max(FUNDIDO_S, fin - FUNDIDO_S));
+        g.gain.linearRampToValueAtTime(0, fin);
+        // el mismo limitador de antes (con el que se afinaron los porcentajes): evita que lo subido recorte
+        const limitador = fuera.createDynamicsCompressor();
+        limitador.threshold.value = -6;
+        limitador.knee.value = 3;
+        limitador.ratio.value = 12;
+        fuente.connect(g).connect(limitador).connect(fuera.destination);
+        fuente.start(0);
+        return aWav(await fuera.startRendering());
+      } catch {
+        conGanancia.delete(clave);
+        return null;
+      }
+    })());
+  }
+  return conGanancia.get(clave);
+}
+
+// Las grabaciones de sílabas ya bajadas: así la primera vez no espera a la red entre sílaba y sílaba (y suena con el mismo ritmo que la segunda)
+const blobsDeRuta = new Map(); // ruta -> Promise<Blob|null>
+function blobDeRuta(ruta) {
+  if (!blobsDeRuta.has(ruta)) {
+    blobsDeRuta.set(ruta, fetch(ruta).then((r) => (r.ok ? r.blob() : null)).catch(() => null).then((b) => {
+      if (!b) blobsDeRuta.delete(ruta); // si falló, se reintenta la próxima vez
+      return b;
+    }));
+    if (blobsDeRuta.size > 300) blobsDeRuta.delete(blobsDeRuta.keys().next().value);
+  }
+  return blobsDeRuta.get(ruta);
+}
+
+/**
+ * Deja listas (bajadas y, si llevan volumen propio, ya procesadas) las grabaciones de estas rutas, para que una palabra leída sílaba
+ * por sílaba suene igual la primera vez que la segunda. Las rutas null se ignoran.
+ */
+export async function prepararRutas(rutas) {
+  await Promise.all(rutas.filter(Boolean).map(async (ruta) => {
+    const blob = await blobDeRuta(ruta);
+    const ganancia = gananciaDeRuta(ruta);
+    if (blob && ganancia !== 1) await blobConGanancia(await conTipoDeAudio(blob), ganancia, ruta);
+  }));
+}
+
 async function reproducirBlobInterno(original, { velocidad = 1, texto = null, ruta = null } = {}) {
   pararSonido();
-  const blob = await conTipoDeAudio(original);
+  let blob = await conTipoDeAudio(original);
+  // Más de 100 % no se puede con `audio.volume` (tope 1): la ganancia va en el archivo (ver `blobConGanancia`)
+  const ganancia = gananciaDeRuta(ruta);
+  if (ganancia !== 1) blob = (await blobConGanancia(blob, ganancia, ruta)) ?? blob;
+  if (reproductor) return false; // mientras se preparaba, algo pidió otro sonido
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   audio.playbackRate = velocidad;

@@ -1,0 +1,482 @@
+{
+ "ra": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.6
+ },
+ "rá": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rac": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.2
+ },
+ "rad": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rahu": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rai": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rais": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ráis": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ral": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ram": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ran": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rán": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.2
+ },
+ "rar": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rár": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ras": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rás": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rau": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.6
+ },
+ "raz": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "re": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ré": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rec": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "red": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rehi": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rehir": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rehu": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rehun": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rehur": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rei": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "reim": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rein": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "reins": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "reis": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "réis": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rel": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.6
+ },
+ "rem": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ren": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rep": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rer": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "res": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.6
+ },
+ "reu": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "reun": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rez": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.1
+ },
+ "ri": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rí": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ria": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "riá": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.3
+ },
+ "riad": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.7
+ },
+ "riáis": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rial": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rian": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rián": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "riar": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rias": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rid": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rie": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rié": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "riéis": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rien": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rién": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ries": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ril": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rim": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rin": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rín": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rio": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rió": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rion": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rior": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rios": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rir": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rír": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ris": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rís": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rit": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "riz": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ro": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ró": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "roi": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rol": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rom": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ron": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rón": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ros": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "roz": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ru": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rú": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rua": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "ruc": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rue": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "rues": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.1
+ },
+ "rui": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.6
+ },
+ "rum": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "run": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ },
+ "ruo": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rup": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.5
+ },
+ "rus": {
+  "metodo": "portador",
+  "vibraciones": 1,
+  "nivelDb": -0.4
+ }
+}

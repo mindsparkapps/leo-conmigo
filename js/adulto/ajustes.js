@@ -13,8 +13,14 @@ import { AJUSTES_POR_DEFECTO, normalizarAjustes } from '../core/modelos.js';
 import {
   ACTIVIDADES_POR_ETAPA, ETAPAS_HECHAS, NOMBRE_ETAPA, UMBRAL_ETAPA_2, UMBRAL_ETAPA_3, etapasDesbloqueadas, palabrasQueFaltan,
 } from '../core/etapas.js';
-import { hablarTexto, desbloquearAudio } from '../audio.js';
+import { hablarTexto, desbloquearAudio, configurarVolumenRSuave, prepararRutas } from '../audio.js';
+import { claveDeAjusteSuave, rutaDeSilabaEnPalabra, rutaDeSilabaSuave, silabaDeClaveSuave } from '../silabas-voz.js';
+import { ejemplosDeRSuave } from '../core/r-suave.js';
 import { vibrar } from '../hardware.js';
+import { ESTILOS_DE_TRANSICION } from '../core/transicion.js';
+import { configurarTransicion, probarTransicion } from '../ui/transicion.js';
+import { LIMITES_DE_PARTICULAS } from '../core/particulas.js';
+import { configurarParticulas, estallarParticulas } from '../ui/particulas.js';
 import { crearRevisorVoces } from './revisor-voces.js';
 import { fijarSaltarLeccion, saltarLeccionActivo } from '../dev.js';
 
@@ -167,6 +173,53 @@ async function pintar(raiz, estaVivo) {
     campo('Carita feliz 😊 desde', calFeliz, 'Tiene que ser más que la neutra.'),
   );
 
+  // ---------- Transición ----------
+  const estiloTransicion = el('select', {}, ESTILOS_DE_TRANSICION.map(([v, t]) => el('option', { value: v, selected: v === a.transicion.estilo }, t)));
+  const colorTransicion = el('input', { type: 'color', value: a.transicion.color, 'aria-label': 'Color de las burbujas' });
+  const actualizarColor = () => { colorTransicion.disabled = estiloTransicion.value !== 'burbujas'; };
+  estiloTransicion.addEventListener('change', actualizarColor);
+  actualizarColor();
+  const probarTransicionBoton = el('button', { type: 'button', class: 'boton secundario chico' }, 'Probar la transición');
+  probarTransicionBoton.addEventListener('click', () => {
+    // se prueba con lo que está elegido ahora, aunque todavía no se haya guardado
+    configurarTransicion({ estilo: estiloTransicion.value, color: colorTransicion.value });
+    probarTransicion().catch(console.error);
+  });
+  const panelTransicion = el(
+    'div',
+    { class: 'panel' },
+    el('h2', {}, 'La transición entre pantallas'),
+    el('p', { class: 'ayuda' }, 'Las burbujas que tapan la pantalla al cambiar de pantalla y entre una palabra y la siguiente del juego.'),
+    campo('Estilo', estiloTransicion, '«Burbujas de colores» le da a cada burbuja un color distinto. «Un color» usa el que elijas aquí abajo.'),
+    campo('Color de las burbujas (solo con «Un color»)', colorTransicion),
+    el('div', { class: 'acciones' }, probarTransicionBoton),
+  );
+
+  // ---------- Partículas al tocar ----------
+  const deslizador = (valor) => el('input', { type: 'range', min: String(LIMITES_DE_PARTICULAS.min), max: String(LIMITES_DE_PARTICULAS.max), step: String(LIMITES_DE_PARTICULAS.paso), value: String(valor) });
+  const veces = (n) => `${Math.round(Number(n) * 100)} %`;
+  const partTamano = deslizador(a.particulas.tamano);
+  const partTamanoValor = el('output', { class: 'valor-ajuste' }, veces(a.particulas.tamano));
+  partTamano.addEventListener('input', () => { partTamanoValor.textContent = veces(partTamano.value); });
+  const partDispersion = deslizador(a.particulas.dispersion);
+  const partDispersionValor = el('output', { class: 'valor-ajuste' }, veces(a.particulas.dispersion));
+  partDispersion.addEventListener('input', () => { partDispersionValor.textContent = veces(partDispersion.value); });
+  const probarParticulas = el('button', { type: 'button', class: 'boton secundario chico' }, 'Probar las partículas');
+  probarParticulas.addEventListener('click', () => {
+    // sale desde el botón, con lo que marcan los deslizadores aunque todavía no se haya guardado
+    const r = probarParticulas.getBoundingClientRect();
+    estallarParticulas(r.left + r.width / 2, r.top + r.height / 2, { tamano: Number(partTamano.value), dispersion: Number(partDispersion.value) });
+  });
+  const panelParticulas = el(
+    'div',
+    { class: 'panel' },
+    el('h2', {}, 'Las partículas al tocar'),
+    el('p', { class: 'ayuda' }, 'Las chispas de energía que salen cada vez que se toca la pantalla. 100 % es el tamaño normal.'),
+    campo('Tamaño de las partículas', el('div', { class: 'fila' }, partTamano, partTamanoValor), 'De 40 % (chispas diminutas) a 300 % (grandes).'),
+    campo('Radio de dispersión', el('div', { class: 'fila' }, partDispersion, partDispersionValor), 'Qué tan lejos se esparcen y suben: de 40 % (pegadas al dedo) a 300 %.'),
+    el('div', { class: 'acciones' }, probarParticulas),
+  );
+
   // ---------- Pantalla ----------
   const mayusculas = interruptor('Letras MAYÚSCULAS', a.mayusculas, 'Por defecto se usan minúsculas.');
   const tamano = el(
@@ -211,6 +264,113 @@ async function pintar(raiz, estaVivo) {
     desbloquearAudio();
     hablarTexto('Hola, esta es la velocidad de la voz', { velocidad: Number(velocidad.value) });
   });
+  // Volumen de las sílabas con «r» suave (ra, re, ri, ro, ru…): salen más bajas que las otras grabaciones
+  const volumenR = el('input', { type: 'range', min: '50', max: '300', step: '5', value: String(a.volumenRSuave) });
+  const volumenRValor = el('output', { class: 'valor-ajuste' }, `${a.volumenRSuave} %`);
+  volumenR.addEventListener('input', () => { volumenRValor.textContent = `${volumenR.value} %`; });
+  // solo los ajustes de las grabaciones que están ahora (los de una grabación anterior que se rehízo se descartan al guardar)
+  const vigentes = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([clave]) => silabaDeClaveSuave(clave)));
+  let silabasR = vigentes(a.volumenRSuaveSilabas); // ajuste propio de cada sílaba con «r» suave, encima del general
+  const aplicarR = () => configurarVolumenRSuave(Number(volumenR.value), silabasR);
+  const probarVolumenR = el('button', { type: 'button', class: 'boton secundario chico' }, nodoIcono(SVG_ALTAVOZ), ' Probar «di-ne-ro»');
+  probarVolumenR.addEventListener('click', async () => {
+    // suena con lo que marca el deslizador aunque no se haya guardado: «di» y «ne» (volumen normal) y luego la «ro» suave
+    desbloquearAudio();
+    aplicarR();
+    const silabas = ['di', 'ne', 'ro'];
+    await prepararRutas(silabas.map((_, i) => rutaDeSilabaEnPalabra(silabas, i)));
+    for (let i = 0; i < silabas.length; i++) {
+      await hablarTexto(silabas[i], { velocidad: Number(velocidad.value), ruta: rutaDeSilabaEnPalabra(silabas, i) });
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  });
+  // Una palabra de ejemplo por cada sonido de «r» suave: cada sílaba salió con un volumen distinto, así se oye si el mismo porcentaje sirve para todas
+  const ejemplosR = el('details', { class: 'ejemplos-r' }, el('summary', {}, 'Probar una palabra por cada sonido de «r» suave'));
+  const cuerpoR = el('div', { class: 'ejemplos-r-cuerpo' }, cargando());
+  ejemplosR.append(cuerpoR);
+  let todosLosEjemplos = [];
+  let nivelesR = {};
+  let baseR = vigentes(a.baseRSuaveSilabas); // el volumen que se tomó como «100 %» del deslizador de cada sílaba
+  const listosR = new Set((a.ejemplosRBien ?? []).filter((clave) => silabaDeClaveSuave(clave))); // sílabas que ya suenan bien y no se muestran
+  let ejemplosCargados = false;
+  let lecturaEjemplo = 0;
+  async function leerEjemplo(e) {
+    desbloquearAudio();
+    aplicarR(); // con lo que marcan los deslizadores, aunque no se hayan guardado
+    const mia = ++lecturaEjemplo;
+    // todo listo antes de la primera sílaba: así la primera vez suena igual que la segunda
+    await prepararRutas(e.silabas.map((_, i) => rutaDeSilabaEnPalabra(e.silabas, i)));
+    if (mia !== lecturaEjemplo) return;
+    for (let i = 0; i < e.silabas.length; i++) {
+      await hablarTexto(e.silabas[i], { velocidad: Number(velocidad.value), ruta: rutaDeSilabaEnPalabra(e.silabas, i) });
+      if (mia !== lecturaEjemplo) return;
+      await new Promise((r) => setTimeout(r, 200));
+      if (mia !== lecturaEjemplo) return;
+    }
+  }
+  ejemplosR.addEventListener('toggle', async () => {
+    if (!ejemplosR.open || ejemplosCargados) return;
+    ejemplosCargados = true;
+    const json = async (ruta, porDefecto) => { try { const r = await fetch(ruta); return r.ok ? await r.json() : porDefecto; } catch { return porDefecto; } };
+    const [catalogo, banco, niveles] = await Promise.all([json('data/vocabulario-inicial.json', []), json('data/escritura/banco.json', { palabras: [] }), json('data/voces/silabas-suaves.json', {})]);
+    const ejemplos = ejemplosDeRSuave([...catalogo, ...(banco.palabras ?? [])], (s) => Boolean(rutaDeSilabaSuave(s)));
+    if (!ejemplos.length) { cuerpoR.replaceChildren(el('p', { class: 'ayuda' }, 'No se pudieron cargar las palabras de ejemplo.')); return; }
+    todosLosEjemplos = ejemplos;
+    nivelesR = niveles;
+    pintarEjemplos();
+  });
+
+  function pintarEjemplos() {
+    const ejemplos = todosLosEjemplos.filter((e) => !listosR.has(claveDeAjusteSuave(e.silaba)));
+    const niveles = nivelesR;
+    cuerpoR.replaceChildren(
+      el('p', { class: 'ayuda' }, 'Toca una palabra: suena sílaba por sílaba con el volumen del deslizador (la sílaba con «r» suave va en MAYÚSCULA). Cada deslizador mueve solo esa sílaba. «Fijar como 100 %» toma el volumen actual como el nuevo 100 % del deslizador (para seguir bajando o subiendo desde ahí). «Está bien» quita la palabra de la lista.'),
+      // las quitadas, con su palabra: si una se marcó sin querer, se toca y vuelve a la lista
+      (() => {
+        const quitadas = todosLosEjemplos.filter((e) => listosR.has(claveDeAjusteSuave(e.silaba)));
+        if (!quitadas.length) return null;
+        const todas = el('button', { type: 'button', class: 'boton secundario chico' }, 'Volver a mostrarlas todas');
+        todas.addEventListener('click', () => { listosR.clear(); pintarEjemplos(); });
+        return el('div', { class: 'ejemplos-r-quitadas' },
+          el('p', { class: 'ayuda' }, `Marcadas como bien (${quitadas.length}): toca una para volver a probarla.`),
+          el('div', { class: 'fila' }, ...quitadas.map((e) => {
+            const b = el('button', { type: 'button', class: 'boton secundario chico', 'aria-label': `Volver a mostrar ${e.texto}` }, `${e.texto} ✕`);
+            b.addEventListener('click', () => { listosR.delete(claveDeAjusteSuave(e.silaba)); pintarEjemplos(); });
+            return b;
+          }), todas));
+      })(),
+      el('div', { class: 'ejemplos-r-lista' }, ejemplos.map((e) => {
+        const db = niveles[e.silaba]?.nivelDb;
+        const pct = typeof db === 'number' ? Math.max(5, Math.round((10 ** (-db / 20)) * 20) * 5) : null; // al múltiplo de 5 más cercano
+        const boton = el('button', { type: 'button', class: 'boton secundario chico ejemplo-r', 'aria-label': `Escuchar ${e.texto}` },
+          nodoIcono(SVG_ALTAVOZ), ` ${e.silabas.map((s, i) => (i === e.indice ? s.toUpperCase() : s)).join('-')}`);
+        boton.addEventListener('click', () => leerEjemplo(e));
+        // deslizador solo de la sílaba con «r» suave (no de toda la palabra): vale para esa sílaba en todas las palabras
+        // el deslizador es relativo a la base (100 % = el volumen que se fijó como base); el volumen real es base × deslizador
+        const base = baseR[claveDeAjusteSuave(e.silaba)] ?? 100;
+        const relativo = Math.min(300, Math.max(50, Math.round(((silabasR[claveDeAjusteSuave(e.silaba)] ?? 100) / base) * 20) * 5));
+        const propio = el('input', { type: 'range', min: '50', max: '300', step: '5', value: String(relativo), 'aria-label': `Volumen de «${e.silaba}»` });
+        const textoValor = () => `${propio.value} % (suena a ${Math.round((base * Number(propio.value)) / 100)} %)`;
+        const propioValor = el('output', { class: 'valor-ajuste' }, textoValor());
+        propio.addEventListener('input', () => {
+          const total = Math.min(300, Math.max(5, Math.round((base * Number(propio.value)) / 100)));
+          propioValor.textContent = textoValor();
+          if (total === 100) delete silabasR[claveDeAjusteSuave(e.silaba)]; else silabasR[claveDeAjusteSuave(e.silaba)] = total;
+          aplicarR();
+        });
+        const fijar = el('button', { type: 'button', class: 'boton secundario chico' }, 'Fijar como 100 %');
+        fijar.addEventListener('click', () => {
+          const total = silabasR[claveDeAjusteSuave(e.silaba)] ?? 100;
+          if (total === 100) delete baseR[claveDeAjusteSuave(e.silaba)]; else baseR[claveDeAjusteSuave(e.silaba)] = total;
+          pintarEjemplos();
+        });
+        const bien = el('button', { type: 'button', class: 'boton secundario chico' }, 'Está bien');
+        bien.addEventListener('click', () => { listosR.add(claveDeAjusteSuave(e.silaba)); pintarEjemplos(); });
+        return el('div', { class: 'ejemplo-r-celda' }, boton, el('span', { class: 'ayuda' }, `${pct ? `«${e.silaba}» · mide ≈ ${pct} %` : `«${e.silaba}»`}${claveDeAjusteSuave(e.silaba) !== e.silaba ? ' · grabación nueva' : ''}`),
+          el('div', { class: 'fila' }, propio, propioValor), el('div', { class: 'fila' }, fijar, bien));
+      })),
+    );
+  }
   const vibracion = interruptor('Vibrar al acertar', a.vibracion, 'Una vibración muy corta. Nunca vibra cuando se equivoca.');
   const celebracion = el(
     'select',
@@ -227,6 +387,8 @@ async function pintar(raiz, estaVivo) {
     el('h2', {}, 'El sonido y la celebración'),
     sonido.elemento,
     campo('Velocidad de la voz', el('div', { class: 'fila' }, velocidad, velocidadValor, probar), 'Más lenta (0,6×) o más rápida (1,2×). También vale para tus grabaciones.'),
+    campo('Volumen de la «r» suave (ra, re, ri, ro, ru…)', el('div', { class: 'fila' }, volumenR, volumenRValor, probarVolumenR), 'Ajuste fino del volumen de las sílabas con «r» suave (como la «ro» de «dinero»). Ya están igualadas con las demás sílabas: 100 % es el mismo volumen; sube o baja solo si hace falta.'),
+    ejemplosR,
     vibracion.elemento,
     el('div', { class: 'acciones' }, probarVibracion),
     campo('Celebración al acertar', celebracion, 'Algunos niños se sobreestimulan: prueba con «Suave» o «Ninguna».'),
@@ -264,6 +426,12 @@ async function pintar(raiz, estaVivo) {
       vibracion: vibracion.casilla.checked,
       intensidadCelebracion: celebracion.value,
       calendario: { metaSesiones: Number(calMeta.value), caraNeutra: Number(calNeutra.value), caraFeliz: Number(calFeliz.value) },
+      transicion: { estilo: estiloTransicion.value, color: colorTransicion.value },
+      particulas: { tamano: Number(partTamano.value), dispersion: Number(partDispersion.value) },
+      volumenRSuave: Number(volumenR.value),
+      volumenRSuaveSilabas: silabasR,
+      baseRSuaveSilabas: baseR,
+      ejemplosRBien: [...listosR],
     });
   }
 
@@ -289,6 +457,9 @@ async function pintar(raiz, estaVivo) {
       await store.guardar('perfiles', nuevo);
       perfil = nuevo; // lo que sigue se compara con lo ya guardado
       a = normalizarAjustes(nuevo.ajustes);
+      configurarTransicion(a.transicion); // vale desde ya, sin esperar a recargar
+      configurarParticulas(a.particulas);
+      configurarVolumenRSuave(a.volumenRSuave, a.volumenRSuaveSilabas);
       mostrarCalendario(a.calendario); // si se corrigió algo (la carita feliz tiene que superar a la neutra), se ve
       for (const [clave, seleccion] of [['ensayosPorSesion', autoEnsayos], ['maxOpciones', autoOpciones], ['palabrasNuevas', autoNuevas], ['etapa', autoEtapa]]) {
         seleccion.value = a.automaticos[clave] ? 'auto' : 'manual';
@@ -323,6 +494,14 @@ async function pintar(raiz, estaVivo) {
     vibracion.casilla.checked = d.vibracion;
     celebracion.value = d.intensidadCelebracion;
     mostrarCalendario(d.calendario);
+    estiloTransicion.value = d.transicion.estilo;
+    colorTransicion.value = d.transicion.color;
+    actualizarColor();
+    partTamano.value = String(d.particulas.tamano); partTamano.dispatchEvent(new Event('input'));
+    partDispersion.value = String(d.particulas.dispersion); partDispersion.dispatchEvent(new Event('input'));
+    volumenR.value = String(d.volumenRSuave); volumenR.dispatchEvent(new Event('input'));
+    silabasR = {}; baseR = {}; listosR.clear();
+    if (todosLosEjemplos.length) pintarEjemplos();
     actualizarVista();
     estado.textContent = 'Valores originales puestos. Toca «Guardar» para quedarte con ellos.';
   });
@@ -350,6 +529,8 @@ async function pintar(raiz, estaVivo) {
     panelSesion,
     panelAuto,
     panelCalendario,
+    panelTransicion,
+    panelParticulas,
     panelPantalla,
     panelSonido,
     crearRevisorVoces(),

@@ -7,6 +7,7 @@
 //  - Sin cronómetro ni límite de tiempo. Sin textos: la consigna se dice en voz alta (la primera vez de cada actividad).
 
 import { el } from '../ui/dom.js';
+import { cubrir, descubrir } from '../ui/transicion.js';
 import { ajustarTextos } from '../ui/ajustar-texto.js';
 import { deshabilitarAdulto } from '../acceso.js';
 import { NOMBRE_APP } from '../config.js';
@@ -209,8 +210,12 @@ async function iniciar({ vista, area, ir, sesion }) {
     if (r.guardar.nivel) guardar(() => store.guardar('niveles', r.guardar.nivel)); // la lectura asistida no mueve el nivel
     guardar(() => store.guardar('respuestas', r.guardar.respuesta)); // registro fino (fase 12)
     if (r.terminada) { await finalizar(); return; }
+    // entre una palabra y la siguiente, las burbujas tapan el ensayo que termina y revelan el nuevo (`cerrando` sigue puesto: no se toca nada)
+    await cubrir({ rapida: true });
+    if (!sesion.vivo) { descubrir({ rapida: true }); return; }
     cerrando = false;
     mostrar(r.siguiente);
+    descubrir({ rapida: true });
   }
 
   async function finalizar() {

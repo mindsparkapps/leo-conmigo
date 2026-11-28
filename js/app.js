@@ -9,10 +9,12 @@ import { aplicarFondo } from './ui/fondo.js';
 import { iniciarSaldo } from './ui/saldo.js';
 import { aplicarColoresDeCajas } from './dev.js';
 import { iniciarBotones } from './ui/botones.js';
+import { iniciarParticulas } from './ui/particulas.js';
 
 aplicarFondo();
 aplicarColoresDeCajas();
 iniciarBotones(); // squash and stretch, destello y sonido en todos los botones
+iniciarParticulas(); // chispas de colores en cada toque
 iniciarSaldo(); // el total de monedas, arriba a la derecha en las pantallas del niño
 iniciarPWA();
 iniciarNube(); // sincroniza en segundo plano si hay una cuenta de Google vinculada (no hace nada en un dispositivo de alumno)
@@ -52,7 +54,9 @@ crearRouter({
     adulto('/adulto/progreso', './adulto/progreso.js'),
     adulto('/adulto/analisis', './adulto/analisis.js'),
     adulto('/adulto/ajustes', './adulto/ajustes.js'),
-    adulto('/adulto/calendario', './adulto/calendario.js'),    adulto('/adulto/album', './adulto/album.js'),
+    adulto('/adulto/calendario', './adulto/calendario.js'),
+    adulto('/adulto/revision-palabras', './adulto/revision-palabras.js'),
+    adulto('/adulto/album', './adulto/album.js'),
     adulto('/adulto/fondo', './adulto/fondo.js'),
     adulto('/adulto/tienda', './adulto/tienda.js'),
     adulto('/adulto/respaldo', './adulto/respaldo.js'),

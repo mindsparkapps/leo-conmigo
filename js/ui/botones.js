@@ -4,6 +4,9 @@
 import { sonidoClic, permitirSonidos } from './sonidos.js';
 import { perfilActivo } from '../contexto.js';
 import { normalizarAjustes } from '../core/modelos.js';
+import { configurarTransicion } from './transicion.js';
+import { configurarParticulas } from './particulas.js';
+import { configurarVolumenRSuave } from '../audio.js';
 
 const SELECTOR = 'button, a.boton, a.boton-respuesta, a.menu-boton, [role="button"]:not(.sobre-pack), .boton';
 const FOTOGRAMAS = [
@@ -21,7 +24,13 @@ async function actualizarSonido() {
   ultimaLectura = ahora;
   try {
     const perfil = await perfilActivo();
-    permitirSonidos(perfil ? normalizarAjustes(perfil.ajustes).sonido : true);
+    const ajustes = perfil ? normalizarAjustes(perfil.ajustes) : null;
+    permitirSonidos(ajustes ? ajustes.sonido : true);
+    if (ajustes) {
+      configurarTransicion(ajustes.transicion); // estilo y color de la transición de burbujas
+      configurarParticulas(ajustes.particulas); // tamaño y dispersión de las chispas al tocar
+      configurarVolumenRSuave(ajustes.volumenRSuave, ajustes.volumenRSuaveSilabas); // volumen de las sílabas con «r» suave
+    }
   } catch { /* se queda como estaba */ }
 }
 

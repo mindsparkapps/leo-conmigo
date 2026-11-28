@@ -9,11 +9,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-// Una sola hoja, tres variantes: al pasar varias hojas el libro mezcla estas (con otra velocidad y volumen cada vez) en vez de
-// usar un hojeo genérico, que sonaba a «un montón de páginas».
+// Una sola hoja. La muestra actual (data/sonidos/pagina.mp3) se eligió a oído entre tres generaciones: la generación no es repetible,
+// así que el script no la regenera si el archivo existe (usa --forzar solo si de verdad se quiere otra).
 const TEXTO_PAGINA = 'Clean dry studio recording of one single page of a paperback book being turned, one short soft paper swish, '
   + 'no background noise, no room reverb, no hiss, no music, no voice';
-const SONIDOS = [1, 2, 3].map((n) => ({ archivo: `data/sonidos/pagina-${n}.mp3`, texto: TEXTO_PAGINA, segundos: 0.8 }));
+const SONIDOS = [{ archivo: 'data/sonidos/pagina.mp3', texto: TEXTO_PAGINA, segundos: 0.8 }];
 
 const clave = process.env.ELEVENLABS_API_KEY;
 if (!clave) {
