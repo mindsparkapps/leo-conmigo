@@ -151,6 +151,22 @@ async function pintar(raiz, estaVivo) {
     campo('Etapa', autoEtapa, 'Sube a la siguiente cuando domina o aprendió 8 de cada 10 palabras. Nunca baja sola: solo te lo sugiere.'),
   );
 
+  // ---------- Calendario de estudio ----------
+  const cal = a.calendario;
+  const numero = (valor, min, max) => el('input', { type: 'number', min: String(min), max: String(max), step: '1', value: String(valor), inputmode: 'numeric' });
+  const calMeta = numero(cal.metaSesiones, 1, 10);
+  const calNeutra = numero(cal.caraNeutra, 1, 9);
+  const calFeliz = numero(cal.caraFeliz, 2, 10);
+  const panelCalendario = el(
+    'div',
+    { class: 'panel' },
+    el('h2', {}, 'El calendario de estudio'),
+    el('p', { class: 'ayuda' }, 'El niño ve su semana (de lunes a domingo) con las sesiones y el tiempo de cada día. Solo cuentan las sesiones que terminó.'),
+    campo('Sesiones por día para llegar al 100 %', calMeta, 'La barra de cada día se llena con esta meta (de 1 a 10).'),
+    campo('Carita neutra 😐 desde', calNeutra, 'Con menos sesiones que estas, la carita es triste 😢.'),
+    campo('Carita feliz 😊 desde', calFeliz, 'Tiene que ser más que la neutra.'),
+  );
+
   // ---------- Pantalla ----------
   const mayusculas = interruptor('Letras MAYÚSCULAS', a.mayusculas, 'Por defecto se usan minúsculas.');
   const tamano = el(
@@ -247,7 +263,14 @@ async function pintar(raiz, estaVivo) {
       velocidadVoz: Number(velocidad.value),
       vibracion: vibracion.casilla.checked,
       intensidadCelebracion: celebracion.value,
+      calendario: { metaSesiones: Number(calMeta.value), caraNeutra: Number(calNeutra.value), caraFeliz: Number(calFeliz.value) },
     });
+  }
+
+  function mostrarCalendario(c) {
+    calMeta.value = String(c.metaSesiones);
+    calNeutra.value = String(c.caraNeutra);
+    calFeliz.value = String(c.caraFeliz);
   }
 
   const guardar = el('button', { type: 'button', class: 'boton' }, 'Guardar los ajustes');
@@ -266,6 +289,7 @@ async function pintar(raiz, estaVivo) {
       await store.guardar('perfiles', nuevo);
       perfil = nuevo; // lo que sigue se compara con lo ya guardado
       a = normalizarAjustes(nuevo.ajustes);
+      mostrarCalendario(a.calendario); // si se corrigió algo (la carita feliz tiene que superar a la neutra), se ve
       for (const [clave, seleccion] of [['ensayosPorSesion', autoEnsayos], ['maxOpciones', autoOpciones], ['palabrasNuevas', autoNuevas], ['etapa', autoEtapa]]) {
         seleccion.value = a.automaticos[clave] ? 'auto' : 'manual';
       }
@@ -298,6 +322,7 @@ async function pintar(raiz, estaVivo) {
     velocidad.value = String(d.velocidadVoz); velocidad.dispatchEvent(new Event('input'));
     vibracion.casilla.checked = d.vibracion;
     celebracion.value = d.intensidadCelebracion;
+    mostrarCalendario(d.calendario);
     actualizarVista();
     estado.textContent = 'Valores originales puestos. Toca «Guardar» para quedarte con ellos.';
   });
@@ -324,6 +349,7 @@ async function pintar(raiz, estaVivo) {
     panelEtapas,
     panelSesion,
     panelAuto,
+    panelCalendario,
     panelPantalla,
     panelSonido,
     crearRevisorVoces(),

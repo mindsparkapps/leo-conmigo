@@ -115,6 +115,91 @@ export function sonidoPagina(retraso = 0, variacion = 0) {
   } catch { /* sin audio */ }
 }
 
+// ---------- Paso de página con grabaciones (efectos de sonido de ElevenLabs, ver herramientas/generar-sonidos.mjs) ----------
+// Cada hoja que gira suena como UNA página (hay tres variantes): al pasar 2 o 3 hojas se oyen 2 o 3 páginas, no un hojeo.
+
+const ARCHIVOS_DE_PAGINA = Object.freeze(['data/sonidos/pagina-1.mp3', 'data/sonidos/pagina-2.mp3', 'data/sonidos/pagina-3.mp3']);
+const HOJAS_CON_SONIDO = 6; // como mucho este número de sonidos por movimiento (en un salto largo se reparten)
+const sonidosDePagina = [];
+let cargandoPaginas = false;
+
+/** Tramo que suena de verdad (sin el silencio ni el ruido de fondo de los extremos) y cuánto subirlo para que todas suenen parejo. */
+function analizarSonido(buffer) {
+  const datos = buffer.getChannelData(0);
+  let pico = 0;
+  for (let i = 0; i < datos.length; i++) pico = Math.max(pico, Math.abs(datos[i]));
+  const umbral = pico * 0.12;
+  let a = 0;
+  let b = datos.length - 1;
+  while (a < b && Math.abs(datos[a]) < umbral) a++;
+  while (b > a && Math.abs(datos[b]) < umbral) b--;
+  const desde = Math.max(0, a / buffer.sampleRate - 0.012);
+  const hasta = Math.min(buffer.duration, b / buffer.sampleRate + 0.04);
+  return { buffer, desde, duracion: Math.max(0.08, hasta - desde), ganancia: pico > 0 ? Math.min(6, 0.7 / pico) : 1 };
+}
+
+/** Deja listos los sonidos de página (llamar al abrir el libro, para que suenen sin demora). */
+export function precargarSonidosDePagina() {
+  const c = ctx();
+  if (!c || cargandoPaginas || sonidosDePagina.length) return;
+  cargandoPaginas = true;
+  Promise.all(ARCHIVOS_DE_PAGINA.map((ruta) => fetch(ruta)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`sin ${ruta}`))))
+    .then((datos) => c.decodeAudioData(datos))
+    .then(analizarSonido)
+    .catch(() => null))) // sin los archivos se usa el sonido sintetizado
+    .then((lista) => { sonidosDePagina.push(...lista.filter(Boolean)); })
+    .finally(() => { cargandoPaginas = false; });
+}
+
+let ultimaVariante = -1;
+
+/**
+ * El sonido de pasar `cantidad` hojas: uno por hoja, justo cuando empieza a girar (`esperas`, en segundos, es el retraso de cada una).
+ * Cada uno usa una variante distinta de la anterior, con velocidad y volumen un poco diferentes, y pasa por un filtro que quita
+ * el zumbido grave y el siseo agudo.
+ */
+export function sonidoPasoDePagina(cantidad = 1, esperas = []) {
+  const c = ctx();
+  if (!c) return;
+  if (!sonidosDePagina.length) {
+    precargarSonidosDePagina();
+    esperas.slice(0, HOJAS_CON_SONIDO).forEach((espera, i) => sonidoPagina(espera, i % 3));
+    return;
+  }
+  try {
+    const n = Math.min(cantidad, HOJAS_CON_SONIDO);
+    for (let i = 0; i < n; i++) {
+      // en un salto largo se reparten los n sonidos entre todas las hojas
+      const espera = esperas[n === cantidad ? i : Math.round((i * (cantidad - 1)) / Math.max(1, n - 1))] ?? 0;
+      let v = Math.floor(Math.random() * sonidosDePagina.length);
+      if (sonidosDePagina.length > 1 && v === ultimaVariante) v = (v + 1) % sonidosDePagina.length;
+      ultimaVariante = v;
+      const s = sonidosDePagina[v];
+      const t = c.currentTime + Math.max(0, espera);
+      const rapidez = 0.94 + Math.random() * 0.14;
+      const dura = s.duracion / rapidez;
+      const fuente = c.createBufferSource();
+      fuente.buffer = s.buffer;
+      fuente.playbackRate.value = rapidez;
+      const alto = c.createBiquadFilter();
+      alto.type = 'highpass';
+      alto.frequency.value = 180;
+      const bajo = c.createBiquadFilter();
+      bajo.type = 'lowpass';
+      bajo.frequency.value = 9000;
+      const g = c.createGain();
+      const volumen = Math.min(1, s.ganancia * (0.8 + Math.random() * 0.2));
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(volumen, t + 0.01);
+      g.gain.setValueAtTime(volumen, t + Math.max(0.011, dura - 0.05));
+      g.gain.linearRampToValueAtTime(0.0001, t + dura);
+      fuente.connect(alto).connect(bajo).connect(g).connect(c.destination);
+      fuente.start(t, s.desde, s.duracion);
+    }
+  } catch { /* sin audio */ }
+}
+
 /** Una lámina que se desliza hacia afuera: «fiuuu» corto y un toque de papel. */
 export function sonidoLamina(indice = 0) {
   const c = ctx();

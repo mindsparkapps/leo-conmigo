@@ -35,7 +35,10 @@ const ICONO_JUGAR = `
 const ICONO_ALBUM = `
 <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6l7.4 15.6 17 2.2-12.4 11.8 3.1 16.9L32 44.1 16.9 52.5l3.1-16.9L7.6 23.8l17-2.2z" fill="currentColor"/></svg>`;
 
-const ICONO_ESCRITURA = `
+const ICONO_CALENDARIO = `
+<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M8 14h48v42H8z" fill="currentColor"/><path d="M18 6v14M46 6v14" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><path d="M8 26h48" stroke="#fff" stroke-width="3"/><path d="M16 34h8v7h-8zM28 34h8v7h-8zM40 34h8v7h-8zM16 45h8v7h-8zM28 45h8v7h-8z" fill="#fff"/></svg>`;
+
+const ICONO_ESCRITURA =`
 <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M4 40h16v14H4zM24 40h16v14H24z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M44 8l12 12-24 24-14 4 4-14z" fill="currentColor"/></svg>`;
 
 export function montar(contenedor, { ir }) {
@@ -135,6 +138,7 @@ async function pintar(vista, ir, estaVivo) {
     }),
     botonMenu({ clase: 'menu-tienda', etiqueta: 'Tienda', icono: ICONO_TIENDA, alTocar: irA('/nino/tienda') }),
     botonMenu({ clase: 'menu-album', etiqueta: 'Álbum', icono: ICONO_ALBUM, alTocar: irA('/nino/albumes') }),
+    botonMenu({ clase: 'menu-calendario', etiqueta: 'Calendario', icono: ICONO_CALENDARIO, alTocar: irA('/nino/calendario') }),
     escritura,
     hayLibros ? botonMenu({ clase: 'menu-libro', etiqueta: 'Libros', icono: ICONO_LIBRO, alTocar: irA('/nino/libros') }) : null,
     // Config lleva al modo adulto: sigue protegido (mantener 3 s y resolver la suma). En el celular de un alumno lleva al mismo panel con el menú reducido.

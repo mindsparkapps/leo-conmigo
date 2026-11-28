@@ -6,7 +6,7 @@
 // hoja 1, etc. Por eso el total debe ser par. «Páginas pasadas» (0..hojas) dice cuántas hojas están a la izquierda.
 
 import * as THREE from '../../vendor/three.module.min.js';
-import { sonidoPagina } from './sonidos.js';
+import { sonidoPasoDePagina, precargarSonidosDePagina } from './sonidos.js';
 
 const ANCHO = 1.5; // media doble página (3:4 con ALTO)
 const ALTO = 2;
@@ -37,6 +37,7 @@ const suave = (t) => t * t * (3 - 2 * t);
 export function crearLibro3D(contenedor, caras, { alCambiar = () => {}, hayLamina = null, alAcercar = () => {} } = {}) {
   if (caras.length % 2 !== 0) throw new Error('El libro necesita un número par de caras');
   const hojas = caras.length / 2;
+  precargarSonidosDePagina();
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -269,8 +270,10 @@ export function crearLibro3D(contenedor, caras, { alCambiar = () => {}, hayLamin
       const adelante = cambian.length > 0 && objetivo[cambian[0]] === 1;
       (adelante ? cambian : [...cambian].reverse()).forEach((j, orden) => {
         espera[j] = Math.min(orden * RETRASO_HOJA_S, 0.6);
-        if (orden < 6) sonidoPagina(espera[j], orden % 3); // una por hoja que gira (como mucho 6 seguidas)
       });
+      // una hoja: el sonido de una página; varias: el de pasar muchas seguidas (efectos de ElevenLabs; sin ellos, se sintetizan)
+      // un sonido de página por cada hoja que gira, a la hora en que empieza a girar
+      if (cambian.length) sonidoPasoDePagina(cambian.length, cambian.map((j) => espera[j]));
     }
     if (sinAnimar) { foco = focoObjetivo; colocarLibro(); dibujar(); }
     else pedirCuadro();

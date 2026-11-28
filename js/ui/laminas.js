@@ -266,22 +266,22 @@ export function lugaresDePagina() {
 function encabezado(ctx, letra) {
   ctx.fillStyle = '#287599';
   ctx.beginPath();
-  ctx.arc(ANCHO_CARA / 2, 46, 30, 0, Math.PI * 2);
+  ctx.arc(ANCHO_CARA / 2, 48, 38, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${letra.length > 1 ? 30 : 38}px ${FUENTE}`;
-  ctx.fillText(letra, ANCHO_CARA / 2, 48);
+  ctx.font = `700 ${letra.length > 1 ? 38 : 52}px ${FUENTE}`;
+  ctx.fillText(letra, ANCHO_CARA / 2, 51);
 }
 
 /** «A-7» sobre el hueco de una lámina que aún no está pegada. */
 function etiqueta(ctx, texto, cx, cy) {
   ctx.save();
-  ctx.font = `700 44px ${FUENTE}`;
-  const ancho = ctx.measureText(texto).width + 36;
+  ctx.font = `700 62px ${FUENTE}`;
+  const ancho = ctx.measureText(texto).width + 40;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  rectRedondeado(ctx, cx - ancho / 2, cy - 30, ancho, 60, 30);
+  rectRedondeado(ctx, cx - ancho / 2, cy - 42, ancho, 84, 42);
   ctx.fill();
   ctx.strokeStyle = 'rgba(40, 117, 153, 0.55)';
   ctx.lineWidth = 3;

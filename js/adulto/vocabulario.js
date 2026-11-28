@@ -14,6 +14,7 @@ import {
 import { tablaDePalabras } from '../core/estadisticas.js';
 import { filtrarPorRegion, letrasDeLista, ordenarVocabulario, paginar } from '../core/listas.js';
 import { crearPaginacion } from '../ui/paginacion.js';
+import { FILTROS_DE_PERSONALIZACION, cumplePersonalizacion, origenDeImagen, tieneVozPropia } from '../core/personalizacion.js';
 
 export const titulo = 'Vocabulario · Leo Conmigo';
 
@@ -23,7 +24,7 @@ const ORDENES = [
   ['alfabetico', 'Abecedario (A–Z)'],
   ['uso', 'Más usadas en español'],
 ];
-const vista = { orden: 'aprendizaje', pagina: 1, region: 'todas' }; // se conserva mientras se pinta de nuevo
+const vista = { orden: 'aprendizaje', pagina: 1, region: 'todas', personalizacion: 'todas' }; // se conserva mientras se pinta de nuevo
 
 const cacheJson = new Map();
 async function cargarJson(ruta) {
@@ -88,7 +89,7 @@ async function pintar(raiz, estaVivo, { catalogoAbierto = false } = {}) {
   const filas = filtrarPorRegion(ordenarVocabulario([
     ...palabras.map((p) => ({ texto: p.texto, palabra: p })),
     ...sinAgregar.map((e) => ({ texto: e.texto, entrada: e })),
-  ], vista.orden, frecuencias), vista.region, regiones);
+  ], vista.orden, frecuencias), vista.region, regiones).filter((f) => cumplePersonalizacion(f.palabra ?? null, vista.personalizacion));
   const info = paginar(filas, vista.pagina, TAMANO_PAGINA);
   vista.pagina = info.pagina;
   const urls = new Map();
@@ -144,7 +145,10 @@ async function pintar(raiz, estaVivo, { catalogoAbierto = false } = {}) {
             el('span', { class: `insignia suave estado-${estadoDe.get(p.id)}` }, NOMBRE_ESTADO[estadoDe.get(p.id)] ?? ''),
             delCurso ? el('span', { class: 'insignia' }, 'Del curso') : null,
             esAlumno() && !delCurso ? el('span', { class: 'insignia' }, 'De la familia') : null,
-            p.medioAudioId ? el('span', { class: 'insignia' }, 'Tu voz') : null,
+            tieneVozPropia(p) ? el('span', { class: 'insignia' }, 'Tu voz') : null,
+            origenDeImagen(p) === 'foto' ? el('span', { class: 'insignia' }, 'Tu foto') : null,
+            origenDeImagen(p) === 'pictograma' ? el('span', { class: 'insignia suave' }, 'Pictograma') : null,
+            origenDeImagen(p) === 'icono' ? el('span', { class: 'insignia suave' }, 'Icono') : null,
             !p.medioImagenId && !p.emoji
               ? el('span', { class: 'insignia apagada', title: 'Una palabra sin imagen no se practica hasta que tenga una' }, 'Sin imagen')
               : null,
@@ -230,6 +234,9 @@ async function pintar(raiz, estaVivo, { catalogoAbierto = false } = {}) {
     el('option', { value: 'general', selected: vista.region === 'general' }, 'Sin región (de todo el español)'),
     Object.keys(regiones).map((nombre) => el('option', { value: nombre, selected: vista.region === nombre }, `Solo de ${nombre}`)));
   selRegion.addEventListener('change', () => { vista.region = selRegion.value; vista.pagina = 1; repintar({ catalogoAbierto: panelCatalogo.open }); });
+  const selPersonal = el('select', { class: 'selector', 'aria-label': 'Filtrar por personalización' },
+    FILTROS_DE_PERSONALIZACION.map(([valor, nombre]) => el('option', { value: valor, selected: valor === vista.personalizacion }, nombre)));
+  selPersonal.addEventListener('change', () => { vista.personalizacion = selPersonal.value; vista.pagina = 1; repintar({ catalogoAbierto: panelCatalogo.open }); });
   // en orden alfabético, un botón por cada letra para saltar a donde empieza
   const cajaLetras = vista.orden === 'alfabetico'
     ? el('nav', { class: 'letras-salto', 'aria-label': 'Ir a la letra' },
@@ -308,12 +315,12 @@ async function pintar(raiz, estaVivo, { catalogoAbierto = false } = {}) {
     el('p', { class: 'ayuda' }, `Palabras de ${perfil.nombre}. El niño las va aprendiendo en este orden, de arriba hacia abajo.`),
     el('div', { class: 'acciones acciones-inicio' }, el('a', { class: 'boton', href: '#/adulto/palabra/nueva' }, '+ Agregar palabra')),
     avisoError,
-    filas.length || vista.region !== 'todas'
+    filas.length || vista.region !== 'todas' || vista.personalizacion !== 'todas'
       ? el('div', { class: 'panel' },
-        el('div', { class: 'barra-herramientas' }, el('label', {}, 'Ordenar por', selOrden), el('label', {}, 'Región', selRegion)),
+        el('div', { class: 'barra-herramientas' }, el('label', {}, 'Ordenar por', selOrden), el('label', {}, 'Región', selRegion), el('label', {}, 'Mostrar', selPersonal)),
         cajaLetras,
         el('p', { class: 'ayuda' }, `${palabras.length} del niño${sinAgregar.length ? ` · ${sinAgregar.length} de la lista inicial sin agregar` : ''}`),
-        filas.length ? lista : el('p', { class: 'ayuda' }, 'No hay palabras para esa región.'),
+        filas.length ? lista : el('p', { class: 'ayuda' }, 'No hay palabras con ese filtro.'),
         crearPaginacion(info, (p) => { vista.pagina = p; repintar({ catalogoAbierto: panelCatalogo.open }); }))
       : el('div', { class: 'panel' }, el('p', {}, 'Aún no hay palabras. Agrega una o elige de la lista inicial.')),
     panelCatalogo,

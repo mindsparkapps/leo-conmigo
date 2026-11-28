@@ -29,11 +29,28 @@ const desorden = (codigo) => ({
  *                    true = quedó pegada (la lámina desaparece)
  * @param alArrastrar ({ codigo, ... } | null) => void  — al empezar (la lámina) y al terminar (null) de arrastrar
  */
-export function crearLaminasSueltas({ contenedor, laminas, alSoltar, alArrastrar = () => {} }) {
+export function crearLaminasSueltas({ contenedor, laminas, alSoltar, alArrastrar = () => {}, modoRapido = () => false, alSeleccionar = () => {} }) {
   const capa = el('div', { class: 'laminas-sueltas' });
   contenedor.prepend(capa); // una fila encima del libro, no sobre él
   const pendientes = [...laminas];
   const enPantalla = new Set();
+  const cajas = new Map(); // código → caja de la lámina suelta
+
+  /** Quita una lámina que ya quedó pegada (con su animación). */
+  function retirar(codigo) {
+    const caja = cajas.get(codigo);
+    if (!caja) return;
+    caja.classList.add('pegada');
+    setTimeout(() => {
+      caja.remove();
+      cajas.delete(codigo);
+      enPantalla.delete(codigo);
+      acomodar();
+    }, 450);
+  }
+  function marcar(codigo) {
+    for (const [c, caja] of cajas) caja.classList.toggle('seleccionada', c === codigo);
+  }
 
   function poner(lamina) {
     const d = desorden(lamina.codigo);
@@ -59,6 +76,7 @@ export function crearLaminasSueltas({ contenedor, laminas, alSoltar, alArrastrar
     );
     capa.append(caja);
     enPantalla.add(lamina.codigo);
+    cajas.set(lamina.codigo, caja);
 
     let inicio = null; // { x, y, arrastrando }
     let ultimoToque = -Infinity;
@@ -92,6 +110,12 @@ export function crearLaminasSueltas({ contenedor, laminas, alSoltar, alArrastrar
       if (!estado.arrastrando) {
         // un toque: dos seguidos dan la vuelta a la lámina
         if (cancelado) return;
+        // «Pegado rápido»: un toque elige la lámina (quien llama lleva el libro a su página y marca su hueco)
+        if (modoRapido()) {
+          marcar(lamina.codigo);
+          alSeleccionar(lamina);
+          return;
+        }
         const ahora = performance.now();
         if (ahora - ultimoToque < DOBLE_TOQUE_MS) {
           caja.classList.toggle('volteada');
@@ -111,12 +135,7 @@ export function crearLaminasSueltas({ contenedor, laminas, alSoltar, alArrastrar
         }
       }
       if (pegada) {
-        caja.classList.add('pegada');
-        setTimeout(() => {
-          caja.remove();
-          enPantalla.delete(lamina.codigo);
-          acomodar();
-        }, 450);
+        retirar(lamina.codigo);
       } else {
         caja.classList.add('volviendo'); // vuelve a su sitio
         caja.style.setProperty('--dx', '0px');
@@ -153,5 +172,8 @@ export function crearLaminasSueltas({ contenedor, laminas, alSoltar, alArrastrar
       capa.remove();
     },
     cantidad: () => enPantalla.size + pendientes.length,
+    retirar,
+    marcar,
+    quitarSeleccion: () => marcar(null),
   };
 }

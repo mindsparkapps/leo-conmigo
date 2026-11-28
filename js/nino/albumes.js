@@ -160,11 +160,68 @@ async function pintar(zona, estado, coleccion) {
   zona.replaceChildren(lienzo);
 
   let controlador = null;
+  const lugaresPag = lugaresDePagina();
   try {
     const { crearLibro3D } = await import('../ui/libro3d.js');
     if (!estado.vivo) return;
     const caras = await dibujarCaras({ store, libro, propias, urlPortada, colorPortada: coleccion.colorPortada });
     if (!estado.vivo) return;
+
+    // «Pegado rápido»: con el modo activo, tocar una lámina suelta lleva el libro a su página y marca su hueco con un marco amarillo
+    // parpadeante; tocar el marco (o arrastrar la lámina hasta él) la pega.
+    let rapido = false;
+    let marco = null;
+    const quitarMarco = () => {
+      marco?.remove();
+      marco = null;
+      estado.sueltas?.quitarSeleccion();
+    };
+    const botonRapido = el('button', {
+      type: 'button',
+      class: 'libro-rapido',
+      'aria-pressed': 'false',
+      onclick: () => {
+        rapido = !rapido;
+        botonRapido.setAttribute('aria-pressed', String(rapido));
+        botonRapido.classList.toggle('activo', rapido);
+        if (!rapido) quitarMarco();
+      },
+    }, 'Pegado rápido');
+    const seleccionar = (lamina) => {
+      quitarMarco();
+      const lugar = lugarDeLamina(libro, lamina.codigo);
+      const cara = caraDePagina(lugar.pagina);
+      const hueco = lugaresPag[lugar.posicion];
+      if (!controlador.carasVisibles().includes(cara)) controlador.irACara(cara);
+      estado.sueltas?.marcar(lamina.codigo); // irACara quita la selección al cambiar de página: se vuelve a marcar
+      const nodo = el('button', {
+        type: 'button',
+        class: 'marco-pegado',
+        'aria-label': `Pegar la lámina ${lugar.letra}-${lugar.numero} aquí`,
+        onclick: async () => {
+          if (marco !== nodo) return;
+          quitarMarco();
+          estado.sueltas?.retirar(lamina.codigo); // la lámina se va ya; la página se redibuja cuando termine de guardar
+          await pegar(lamina.codigo, controlador);
+          lienzo.setAttribute('aria-label', `Mi álbum: ${libro.pegadas} de ${libro.total} láminas pegadas`);
+        },
+      });
+      marco = nodo;
+      // el libro tarda en pasar las hojas: el marco se coloca cuando queda quieto y con su página a la vista
+      const colocar = (intentos = 0) => {
+        if (marco !== nodo || !estado.vivo) return;
+        if (!controlador.quieto() || !controlador.carasVisibles().includes(cara)) {
+          if (intentos < 240) requestAnimationFrame(() => colocar(intentos + 1));
+          return;
+        }
+        const centro = controlador.proyectar(cara, hueco.u, hueco.v);
+        const borde = controlador.proyectar(cara, hueco.u + lugaresPag.semiLadoU, hueco.v);
+        const mitad = Math.abs(borde.x - centro.x);
+        nodo.style.cssText = `left:${centro.x - mitad}px;top:${centro.y - mitad}px;width:${mitad * 2}px;height:${mitad * 2}px`;
+        lienzo.append(nodo);
+      };
+      colocar();
+    };
 
     const atras = flecha('libro-atras', 'Página anterior', ICONO_ATRAS, () => controlador?.pasar(-1));
     const adelante = flecha('libro-adelante', 'Página siguiente', ICONO_ADELANTE, () => controlador?.pasar(1));
@@ -181,7 +238,6 @@ async function pintar(zona, estado, coleccion) {
     };
 
     // ¿hay una lámina pegada en ese punto de la cara? (doble toque = acercarla)
-    const lugaresPag = lugaresDePagina();
     const laminaEn = (c, u, v) => {
       const pagina = libro.paginas[c - 2];
       if (!pagina) return null;
@@ -214,6 +270,7 @@ async function pintar(zona, estado, coleccion) {
       hayLamina,
       alAcercar,
       alCambiar: ({ puedeAtras, puedeAdelante, carasVisibles }) => {
+        quitarMarco(); // al pasar de página se va el marco (seleccionar lo vuelve a poner después de llegar)
         atras.disabled = !puedeAtras;
         adelante.disabled = !puedeAdelante;
         marcarLetras(carasVisibles);
@@ -241,6 +298,7 @@ async function pintar(zona, estado, coleccion) {
     zona.append(
       el('div', { class: 'libro-controles' },
         el('div', { class: 'libro-letras', role: 'group', 'aria-label': 'Páginas' }, letras),
+        sueltas.length ? botonRapido : null,
         el('div', { class: 'libro-flechas' },
           el('div', { class: 'libro-lado libro-lado-izq' }, porPegar, atras),
           el('div', { class: 'libro-lado libro-lado-der' }, adelante, avance, textoAvance))),
@@ -258,8 +316,11 @@ async function pintar(zona, estado, coleccion) {
     estado.sueltas = crearLaminasSueltas({
       contenedor: zona,
       laminas,
+      modoRapido: () => rapido,
+      alSeleccionar: seleccionar,
       // mientras se arrastra una lámina, la letra de su página late para ayudar a encontrarla
       alArrastrar: (lamina) => {
+        if (lamina) quitarMarco();
         letras.forEach((b) => b.classList.remove('pista'));
         if (lamina) letras[lugarDeLamina(libro, lamina.codigo).pagina]?.classList.add('pista');
       },

@@ -189,7 +189,7 @@ async function pintarNino(zona, estaVivo) {
       el('a', { class: 'boton', href: '#/adulto/frases' }, 'Frases'),
       el('a', { class: 'boton', href: '#/adulto/libros' }, 'Libros'),
       el('a', { class: 'boton', href: '#/adulto/progreso' }, 'Progreso'),
-      el('a', { class: 'boton', href: '#/adulto/analisis' }, 'Qué le cuesta'),
+      el('a', { class: 'boton', href: '#/adulto/calendario' }, 'Calendario'),      el('a', { class: 'boton', href: '#/adulto/analisis' }, 'Qué le cuesta'),
       // Escritura (experimental): el adulto abre el menú; en el celular de un alumno solo su progreso, y solo si el curso la habilitó
       esAlumno()
         ? (normalizarAjustes(perfil.ajustes).escritura.habilitada ? el('a', { class: 'boton', href: '#/adulto/escritura/progreso' }, 'Progreso de escritura') : null)

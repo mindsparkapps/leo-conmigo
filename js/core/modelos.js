@@ -4,6 +4,7 @@ import { nuevoId } from './id.js';
 import { silabear } from './silabas.js';
 import { normalizarAlbum } from './album.js';
 import { IDS_DE_NIVELES } from './escritura/niveles.js';
+import { AJUSTES_CALENDARIO_POR_DEFECTO, normalizarAjustesCalendario } from './calendario.js';
 
 /** Ajustes del modo Escritura (Ampliación 5). Todo es del curso salvo `nivelEscritura` y `palabrasPorSesion` (los calcula el alumno). */
 export const AJUSTES_ESCRITURA_POR_DEFECTO = Object.freeze({
@@ -43,6 +44,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
     nivelEscritura: true, palabrasEscritura: true, silabasExtra: true, // Ampliación 5
   }),
   escritura: AJUSTES_ESCRITURA_POR_DEFECTO,
+  calendario: AJUSTES_CALENDARIO_POR_DEFECTO, // meta diaria y caritas del calendario de estudio
 });
 
 export const AJUSTES_AUTOMATICOS = Object.freeze([
@@ -101,6 +103,7 @@ export function normalizarAjustes(ajustes = {}) {
   const automaticos = a.automaticos && typeof a.automaticos === 'object' ? a.automaticos : {};
   a.automaticos = Object.fromEntries(AJUSTES_AUTOMATICOS.map((clave) => [clave, automaticos[clave] !== false]));
   a.escritura = normalizarAjustesEscritura(a.escritura);
+  a.calendario = normalizarAjustesCalendario(a.calendario);
   return a;
 }
 
