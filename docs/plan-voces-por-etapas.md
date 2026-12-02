@@ -1,6 +1,27 @@
 # Voces del top 5000: se instalan por etapas, no en la primera carga
 
-**Estado: decidido, sin implementar.** Este documento es para la implementación posterior.
+**Estado: implementado (v0.62.0).** Lo que sigue describe la decisión original y, en «Cómo quedó implementado», lo que hay en el código.
+
+## Cómo quedó implementado
+
+- **Fuera de `PRECACHE`:** los 3870 mp3 de las etapas ya no se bajan en la instalación. Siguen en `data/voces/` y en `indice.json` (si no están instalados, se oyen con conexión y, sin ella, con voz sintética).
+- **Caché aparte `leo-voces-etapas`** (`NOMBRE_CACHE_VOCES` en `js/core/voces-etapas.js` y `CACHE_VOCES` en `sw.js`): no empieza con `leo-conmigo-`, así que **no se borra al actualizar la app**. El service worker sirve de ahí las voces instaladas; la página las descarga con la cabecera `X-Descarga-Voces`, que el service worker deja pasar directo a la red (así no se guardan dos veces).
+- **Reglas puras** (`js/core/voces-etapas.js`, probadas en `tests/voces-etapas.test.js`): tramos de la barra `100, 200, 300, 500, 1000, 2000, 3000, 4000, 5000`; etapas de instalación `500, 1000, 2000, 3000, 5000`.
+- **Qué es «dominar»:** una palabra con todas sus actividades dominadas (estado `completa` o `aprendida` de `tablaDePalabras`). El puesto de uso sale de `data/frecuencia-5000.json` (palabra sin tildes → puesto).
+- **Cuándo se instala sola cada etapa** (cada etapa pide el tramo anterior, y se abren en orden):
+
+  | Etapa | Requiere dominar |
+  |---|---|
+  | hasta las 500 | tramo 100 |
+  | hasta las 1000 | tramo 500 |
+  | hasta las 2000 | tramo 1000 |
+  | hasta las 3000 | tramo 2000 |
+  | hasta las 5000 | tramo 3000 |
+
+  Un tramo N se da por cumplido con al menos `max(10, N/10)` palabras dominadas (10 en las 100, 50 en las 500, 100 en las 1000…) **y** el 60 % de las que el niño tiene en su vocabulario dentro del tramo. Los umbrales son constantes (`MINIMO_FRACCION`, `minimoDominadas`) y se pueden cambiar.
+- **Instalación automática** (`js/voces-etapas.js`, `instalarEtapasGanadas`): 5 s después de abrir la app y al volver al inicio del niño (por ejemplo al terminar una sesión), como mucho cada 2 minutos. No hace nada sin red, con «ahorro de datos» o sin perfil.
+- **Ajustes → «Las palabras más usadas»** (`js/adulto/voces-etapas.js`): una barra por tramo (cuántas de las N más usadas domina, y cuántas tiene en su vocabulario), el tramo en que está, y por etapa un botón «Instalar hasta las N» con barra de progreso (instala también las etapas anteriores que falten) y el peso estimado por bajar. Se puede interrumpir y retomar.
+- **Limitación conocida:** estas palabras todavía no están en el catálogo de lectura, así que el niño solo puede dominar las que ya tiene en su vocabulario; los tramos grandes avanzarán cuando se integren (ver «Pendientes conocidos»).
 
 ## Qué se decidió
 
@@ -38,15 +59,10 @@ Cobertura = porcentaje de **todas las palabras que aparecen en un texto o conver
 - Los porcentajes se calcularon sobre las 50.000 formas más frecuentes de esa lista; las formas más raras quedan fuera del denominador, así que sobre el idioma completo la cobertura real es unos pocos puntos menor. Son cifras aproximadas, no medidas sobre un corpus de lectura infantil.
 - Referencia: un hablante nativo con enseñanza media entiende del orden de 15.000 a 25.000 palabras; con 5000 se cubre casi el 90 % de lo que dice en el día a día, pero quedan muchísimas palabras raras.
 
-## Cómo implementarlo
+## Pendiente de la implementación
 
-Hoy esos mp3 están anotados en `PRECACHE` de `sw.js` (entran en la instalación) y en `data/voces/indice.json`. Para la implementación:
-
-1. Sacarlos de `PRECACHE` y anotarlos aparte (como ya se hace con `SILABAS` y las sílabas del diccionario, que el service worker guarda al oírlas), dejando los archivos en `data/voces/`.
-2. Definir qué **niveles** desbloquean cada etapa. **Falta decidirlo con el usuario**: ¿por ejemplo, completar L3 abre la etapa 2? ¿Depende del progreso por palabras del perfil (`core/progreso.js`, estado «aprendida») y no de un nivel fijo?
-3. Al desbloquear una etapa, descargar sus mp3 en segundo plano (con aviso si no hay conexión y reintento), y que la app use voz sintética hasta que estén.
-4. Una palabra de una etapa aún no instalada no debe ofrecerse como actividad de lectura con voz grabada.
-5. Subir `VERSION` en `js/config.js` al cambiar `sw.js`.
+- Decidido con base en el progreso por palabras (no en un nivel fijo); si se prefiere atarlo a niveles concretos (por ejemplo completar L3 abre la etapa 2), solo hay que cambiar `etapasAbiertas` en `js/core/voces-etapas.js`.
+- Cuando las palabras de las etapas se integren al catálogo de lectura, una palabra de una etapa aún no instalada no debe ofrecerse como actividad con voz grabada (hoy no está en ningún catálogo, así que no ocurre).
 
 ## Filtro por edad
 

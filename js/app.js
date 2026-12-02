@@ -4,6 +4,7 @@ import { destinoSiNoPasa, puedeAbrirRutaAdulta } from './acceso.js';
 import { pedirAlmacenamientoPersistente } from './hardware.js';
 import { iniciarNube } from './nube.js';
 import { iniciarNubeAlumno } from './nube-alumno.js';
+import { programarInstalacionDeVoces } from './voces-etapas.js';
 
 import { aplicarFondo } from './ui/fondo.js';
 import { iniciarSaldo } from './ui/saldo.js';
@@ -20,6 +21,7 @@ iniciarPWA();
 iniciarNube(); // sincroniza en segundo plano si hay una cuenta de Google vinculada (no hace nada en un dispositivo de alumno)
 iniciarNubeAlumno(); // en un dispositivo de alumno: sincroniza el aula (no hace nada en el del adulto)
 pedirAlmacenamientoPersistente(); // que el navegador no borre las fotos, voces y progreso
+programarInstalacionDeVoces(); // baja en segundo plano las voces de las palabras más usadas que el niño ya se ganó (por tramos)
 
 const adulto = (ruta, modulo) => ({
   ruta,

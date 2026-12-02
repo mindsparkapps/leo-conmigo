@@ -22,6 +22,7 @@ import { configurarTransicion, probarTransicion } from '../ui/transicion.js';
 import { LIMITES_DE_PARTICULAS } from '../core/particulas.js';
 import { configurarParticulas, estallarParticulas } from '../ui/particulas.js';
 import { crearRevisorVoces } from './revisor-voces.js';
+import { crearPanelVoces } from './voces-etapas.js';
 import { fijarSaltarLeccion, saltarLeccionActivo } from '../dev.js';
 
 export const titulo = 'Ajustes · Leo Conmigo';
@@ -50,7 +51,10 @@ async function pintar(raiz, estaVivo) {
     );
     return;
   }
-  const progresos = await store.listar('progresos', { perfilId: perfil.id });
+  const [progresos, palabrasDelPerfil] = await Promise.all([
+    store.listar('progresos', { perfilId: perfil.id }),
+    store.listar('palabras', { perfilId: perfil.id }),
+  ]);
   if (!estaVivo()) return;
   let a = normalizarAjustes(perfil.ajustes);
 
@@ -526,6 +530,7 @@ async function pintar(raiz, estaVivo) {
     cabecera('Ajustes'),
     el('p', { class: 'ayuda' }, `Ajustes de ${perfil.nombre}. Cambian desde la próxima sesión.`),
     panelEtapas,
+    crearPanelVoces({ store, perfil, palabras: palabrasDelPerfil, progresos }),
     panelSesion,
     panelAuto,
     panelCalendario,

@@ -18,6 +18,7 @@ import { acreditarAlbumesPendientes, cargarMonedas } from '../albumes.js';
 import { saltarLeccionActivo } from '../dev.js';
 import { terminarLeccion } from './premio.js';
 import { normalizarAjustes } from '../core/modelos.js';
+import { programarInstalacionDeVoces } from '../voces-etapas.js';
 import { fotoQueSeMuestra } from '../core/curso.js';
 import { elementosDeEscritura, nivelesDisponibles } from '../core/escritura/elementos.js';
 
@@ -43,6 +44,7 @@ const ICONO_ESCRITURA =`
 
 export function montar(contenedor, { ir }) {
   deshabilitarAdulto(); // al volver al modo niño, el modo adulto vuelve a quedar bloqueado
+  programarInstalacionDeVoces(); // al terminar una sesión se vuelve aquí: si ganó un tramo, sus voces se bajan solas
 
   const vista = el('section', { class: 'vista-nino inicio-nino' });
   contenedor.append(vista);

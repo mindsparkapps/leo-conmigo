@@ -718,6 +718,16 @@ details.panel > summary { display: flex; align-items: center; min-height: 44px; 
 .barra-indice-relleno.indice-amarillo { background: #e3b505; }
 .barra-indice-relleno.indice-naranja { background: #ef8a17; }
 .barra-indice-relleno.indice-rojo { background: #d64545; }
+/* Ajustes: dominio de las palabras más usadas e instalación de sus voces por tramos */
+.tramos-voces { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+.tramo-voces { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 2px solid transparent; border-radius: 12px; background: #f3f6f9; }
+.tramo-voces .barra-indice { max-width: none; }
+.tramo-voces.actual { border-color: var(--azul); }
+.tramo-voces.cumplido .barra-indice-relleno { background: #3aa655; }
+.etapas-voces { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.etapa-voces { display: flex; flex-direction: column; gap: 4px; }
+.etapa-voces-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.etapa-voces progress { width: 100%; max-width: 420px; height: 12px; }
 .paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 12px 0 4px; }
 .paginacion-texto { font-size: 0.95rem; color: var(--texto-suave); }
 .barra-herramientas { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin: 8px 0; }
