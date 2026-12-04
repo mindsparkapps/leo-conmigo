@@ -1009,6 +1009,7 @@ const PRECACHE = [
   'js/core/curso.js',
   'js/core/limpieza.js',
   'js/adulto/alumnos.js',
+  'js/adulto/traer-avance.js',
   'js/adulto/espacio.js',
   'js/adulto/cuenta.js',
   'js/adulto/ayuda.js',

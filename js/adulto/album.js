@@ -18,6 +18,7 @@ import { faltantesPorPegar, laminasDeColeccion, listarColecciones, normalizarBas
 import { elegirImagenes } from '../hardware.js';
 import { prepararImagen } from '../imagenes.js';
 import { RUTA_PORTADA } from '../ui/laminas.js';
+import { panelTraerAvance } from './traer-avance.js';
 
 export const titulo = 'Álbum y monedas · Leo Conmigo';
 
@@ -380,6 +381,9 @@ async function pintarFicha(raiz, ruta, estaVivo) {
     store.listar('contenidoFamilia'),
   ]);
   if (!estaVivo()) return;
+  // el botón para traer lo último que subió su celular
+  const panelAvance = await panelTraerAvance({ sujeto, alTraer: () => { if (estaVivo()) pintarFicha(raiz, ruta, estaVivo).catch((error) => mostrarError(raiz, error)); } });
+  if (!estaVivo()) return;
   const album = normalizarAlbum(sujeto.perfil.album);
   const estado = calcularAlbumes({ calcomanias, movimientos, tamano: album.tamano });
   const dato = (valor, etiqueta) => el('div', { class: 'dato' }, el('strong', {}, String(valor)), el('span', {}, etiqueta));
@@ -404,6 +408,7 @@ async function pintarFicha(raiz, ruta, estaVivo) {
         dato(`${estado.actual.codigos.length} de ${album.tamano}`, 'en el álbum actual'),
       ),
     ),
+    panelAvance,
     el('div', { class: 'panel' },
       el('h2', {}, 'Monedas y tienda'),
       el('div', { class: 'datos' },

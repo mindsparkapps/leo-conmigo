@@ -14,6 +14,7 @@ import { UMBRAL_ETAPA_2, etapasDesbloqueadas } from '../core/etapas.js';
 import { paginar } from '../core/listas.js';
 import { registrosDeFamilia } from '../core/curso.js';
 import { crearPaginacion } from '../ui/paginacion.js';
+import { panelTraerAvance } from './traer-avance.js';
 
 export const titulo = 'Progreso · Leo Conmigo';
 
@@ -73,6 +74,9 @@ async function pintar(raiz, estaVivo, ruta, { filtro = 'todas', abierta = null, 
   if (!estaVivo()) return;
 
   const repintar = (opciones) => pintar(raiz, estaVivo, ruta, opciones).catch((error) => mostrarError(raiz, error));
+  // la ficha de un alumno: el botón para traer lo último que subió su celular
+  const panelAvance = deFicha ? await panelTraerAvance({ sujeto, alTraer: () => { if (estaVivo()) repintar({ filtro, abierta, pagina }); } }) : null;
+  if (!estaVivo()) return;
   const aviso = el('p', { class: 'error-texto', role: 'alert', hidden: true });
   const fallar = (error) => {
     console.error(error);
@@ -325,6 +329,6 @@ async function pintar(raiz, estaVivo, ruta, { filtro = 'todas', abierta = null, 
   );
   raiz.replaceChildren(...[
     deFicha ? cabecera('Progreso', { atras: '#/adulto/alumnos', textoAtras: '← Alumnos' }) : cabecera('Progreso'),
-    panelResumen, enlaceAnalisis, panelOtras, panelGrafico, panelPalabras, panelHistorial,
+    panelResumen, panelAvance, enlaceAnalisis, panelOtras, panelGrafico, panelPalabras, panelHistorial,
   ].filter(Boolean)); // el replaceChildren nativo escribiría «null» en lugar de omitir un panel que no hay
 }

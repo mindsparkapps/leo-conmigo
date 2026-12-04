@@ -14,6 +14,7 @@ import { copiarTexto, descargarArchivo } from '../hardware.js';
 import { analizar, construirExportacion, nombreDeArchivoAnalisis, resumenParaIA, MIN_ENSAYOS } from '../core/analisis.js';
 import { idsDeProgresoDe, marcarDominada } from '../core/estadisticas.js';
 import { registrosDeFamilia } from '../core/curso.js';
+import { panelTraerAvance } from './traer-avance.js';
 import { materialDe, urlsDeMaterial } from '../material-familia.js';
 import { colorDeIndice, paginar } from '../core/listas.js';
 import { crearPaginacion } from '../ui/paginacion.js';
@@ -205,8 +206,11 @@ async function pintar(raiz, estaVivo, ruta, { abierta = null, ocultar = false } 
   };
 
   // ---- sin datos suficientes ----
+  // la ficha de un alumno: el botón para traer lo último que subió su celular
+  const panelAvance = deFicha ? await panelTraerAvance({ sujeto, alTraer: () => { if (estaVivo()) repintar({}); } }) : null;
+  if (!estaVivo()) return;
   const piezas = [deFicha ? cabecera('Qué le cuesta', { atras: '#/adulto/alumnos', textoAtras: '← Alumnos' }) : cabecera('Qué le cuesta')];
-  if (deFicha) piezas.push(el('div', { class: 'panel' }, el('p', {}, el('strong', {}, sujeto.titulo), ` (${sujeto.ficha.email}). Solo se puede ver: sale de lo que su propio celular registró.`)));
+  if (deFicha) piezas.push(el('div', { class: 'panel' }, el('p', {}, el('strong', {}, sujeto.titulo), ` (${sujeto.ficha.email}). Solo se puede ver: sale de lo que su propio celular registró.`)), panelAvance);
   if (esPrueba) {
     piezas[0] = cabecera('Qué le cuesta · Perfil de prueba', { atras: '#/adulto/escritura', textoAtras: '← Escritura' });
   } else if (!analisis.hayDatos) {

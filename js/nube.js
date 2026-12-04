@@ -174,6 +174,29 @@ export async function sincronizarAulaAhora(perfilId) {
   }
 }
 
+/** El último estado conocido del aula de un perfil (o null si en esta visita aún no se sincronizó). */
+export const estadoDeAula = (perfilId) => estadoAulas.get(perfilId) ?? null;
+
+/**
+ * Trae ya lo que los alumnos de un curso subieron a su carpeta (las estadísticas de sus fichas). Con `automatico` no hace
+ * nada que pueda abrir la ventana de Google (sin un toque del adulto el navegador la bloquearía). Nunca lanza.
+ * @returns {Promise<{ ok: boolean, mensaje: string, omitido?: boolean }>}
+ */
+export async function traerAvanceDelCurso(perfilId, { automatico = false } = {}) {
+  if (esAlumno()) return { ok: false, omitido: true, mensaje: '' };
+  if (!auth.configurado() || !auth.cuenta().vinculada) return { ok: false, mensaje: 'Para traer su avance, inicia sesión con tu cuenta de Google en «Cuenta».' };
+  if (!auth.tienePermisoAulas()) return { ok: false, mensaje: 'Falta el permiso de Drive para las aulas: dalo en «Alumnos».' };
+  if (!navigator.onLine) return { ok: false, mensaje: 'Sin conexión: se mostrará lo último que llegó a este celular.' };
+  if (automatico && !auth.tokenVigente()) return { ok: false, omitido: true, mensaje: '' };
+  try {
+    if (!(await (await obtenerAulas()).listarAulas())[perfilId]) return { ok: false, mensaje: 'Este perfil todavía no tiene alumnos habilitados.' };
+  } catch (error) {
+    return { ok: false, mensaje: textoDeErrorAula(error) };
+  }
+  const r = await sincronizarAulaAhora(perfilId);
+  return r ? { ok: true, mensaje: '' } : { ok: false, mensaje: estadoAulas.get(perfilId)?.mensaje || 'No se pudo traer su avance.' };
+}
+
 let temporizadorFondo = null;
 
 /**
