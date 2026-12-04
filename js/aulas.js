@@ -21,7 +21,7 @@ import { crearDrive, crearDriveAulas, crearDriveCarpeta, esCorreo, ErrorDrive } 
 import { clasificarEspacio, idDeMedioDeArchivo, seleccionVigente } from './core/limpieza.js';
 import { vistaDeFichas, vistaDePerfil } from './store-perfil.js';
 import { crearSincronizadorDeAula } from './sync-aula.js';
-import { ARCHIVO_AULA, aulaComoV2, estadoDeAlumnos, mediosDelPerfil, nuevaAula, validarAula } from './core/aula.js';
+import { ARCHIVO_ADULTO, ARCHIVO_AULA, aulaComoV2, estadoDeAlumnos, mediosDelPerfil, nuevaAula, validarAula } from './core/aula.js';
 import { ALMACENES_DEL_PERFIL } from './core/borrar-perfil.js';
 import { estaDesvinculado, firmaDelAdulto } from './core/dispositivo-alumno.js';
 import { idDeFicha, nuevaFicha } from './core/curso.js';
@@ -265,6 +265,62 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
     return salida;
   }
 
+  /** Los cursos de este perfil que ya hay en MI Drive (carpetas `aula` con su `perfilId`), del más reciente al más viejo. */
+  async function cursosEnDrive(perfilId) {
+    const cursos = [];
+    for (const carpeta of await drive.buscarCarpeta({ valor: 'aula', perfilId })) {
+      const archivos = await clienteCarpeta(carpeta.id).listar();
+      const fecha = (nombre) => Date.parse(archivos.find((a) => a.name === nombre)?.modifiedTime ?? '') || 0;
+      // el más reciente es el que el adulto usó por última vez: su `adulto.json` (si aún no sincronizó, su `aula.json`)
+      cursos.push({ carpeta, archivoAula: archivos.find((a) => a.name === ARCHIVO_AULA) ?? null, orden: [fecha(ARCHIVO_ADULTO), fecha(ARCHIVO_AULA)] });
+    }
+    return cursos.sort((x, y) => (y.orden[0] - x.orden[0]) || (y.orden[1] - x.orden[1]));
+  }
+
+  /**
+   * (adulto) Si el perfil ya tiene curso en Drive (lo habilitó desde OTRO aparato con la misma cuenta), lo adopta en vez de
+   * crear un segundo: rehace la info local desde las carpetas y `aula.json`, y crea las fichas de sus alumnos. Nada se borra.
+   * @returns la info del curso adoptado, o null si no había ninguno
+   */
+  async function adoptarCurso(perfil) {
+    const [curso] = await cursosEnDrive(perfil.id);
+    if (!curso) return null;
+    const carpetaId = curso.carpeta.id;
+    let aulaJson = curso.archivoAula ? await clienteCarpeta(carpetaId).leerJson(curso.archivoAula.id) : null;
+    if (aulaJson) {
+      // de una versión más nueva o dañado: ni se adopta ni se crea otro curso encima
+      const error = validarAula(aulaJson, { perfilId: perfil.id });
+      if (error) throw new ErrorAula(error);
+    } else {
+      // la carpeta quedó a medio crear (sin `aula.json`): se completa
+      aulaJson = nuevaAula({ perfilId: perfil.id, nombre: perfil.nombre, email: emailAdulto, bibliotecaId: await asegurarBiblioteca(), ahora: ahora() });
+      await clienteCarpeta(carpetaId).crear(ARCHIVO_AULA, JSON.stringify(aulaJson), MIME_JSON);
+    }
+    const alumnos = (aulaJson.alumnos ?? []).filter((a) => esCorreo(minuscula(a?.email)));
+    // un `aula.json` versión 1 no anota a los alumnos: son los lectores de la carpeta del curso
+    const lectores = Array.isArray(aulaJson.alumnos) ? [] : (await drive.permisos(carpetaId)).filter((p) => p.type === 'user' && p.role === 'reader').map((p) => minuscula(p.emailAddress));
+    const invitados = [...new Set([...alumnos.map((a) => minuscula(a.email)), ...lectores])].filter((c) => esCorreo(c));
+    const carpetasAlumnos = Object.fromEntries(alumnos.filter((a) => a.carpetaId).map((a) => [minuscula(a.email), a.carpetaId]));
+    // `Alumnos · X/`: la que contiene las carpetas de sus alumnos (si hay varias del perfil); sin ninguna, `aulaLista` la crea
+    const contenedores = await drive.buscarCarpeta({ valor: 'alumnos', perfilId: perfil.id });
+    const delAlumno = await drive.buscarCarpeta({ valor: 'del-alumno', perfilId: perfil.id });
+    const padresDeSusAlumnos = new Set(delAlumno.filter((c) => Object.values(carpetasAlumnos).includes(c.id)).map((c) => c.parents?.[0]));
+    const contenedor = contenedores.find((c) => padresDeSusAlumnos.has(c.id)) ?? contenedores[0] ?? null;
+    const info = {
+      perfilId: perfil.id,
+      carpetaId,
+      // la `del-alumno/` de la fase 22 (dentro del aula, sin correo): se sigue leyendo hasta limpiarla
+      carpetaAlumnoId: delAlumno.find((c) => c.parents?.[0] === carpetaId && !c.properties?.email)?.id ?? null,
+      carpetaAlumnosId: contenedor?.id ?? null,
+      carpetasAlumnos,
+      bibliotecaId: aulaJson.bibliotecaId ?? null,
+      invitados,
+    };
+    await guardarAula(info);
+    for (const correo of invitados) await asegurarFicha(perfil.id, correo);
+    return aulaLista(perfil.id); // la migra si era de una versión anterior (Biblioteca, carpetas por alumno)
+  }
+
   // ---------------- «Espacio en Drive» (fase 26): ver y limpiar lo repetido o sobrante ----------------
   // Revisar SOLO lee. Eliminar vuelve a clasificar justo antes de borrar y manda a la PAPELERA de Drive lo que está a la vista
   // (se puede recuperar); lo del respaldo oculto de la app (`appDataFolder`) no tiene papelera y se borra. Nunca toca las carpetas
@@ -343,10 +399,16 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
     /** Busca o crea la Biblioteca común (los medios del adulto, una sola copia). */
     asegurarBiblioteca: () => asegurarBiblioteca(),
 
-    /** Crea el aula de un perfil (la carpeta, la carpeta privada de los alumnos y `aula.json` v2). Si ya existe, la devuelve (migrada si era de una versión anterior). */
+    /**
+     * Crea el aula de un perfil (la carpeta, la carpeta privada de los alumnos y `aula.json` v2). Si ya existe, la devuelve (migrada
+     * si era de una versión anterior); si este aparato no la conoce pero ya está en Drive (el perfil se habilitó desde otro aparato
+     * de la misma cuenta), la adopta en vez de crear un segundo curso del mismo perfil.
+     */
     async crearAula(perfil, { fondo = null } = {}) {
       if ((await leerAulas())[perfil.id]) return aulaLista(perfil.id);
       const trabajo = await asegurarTrabajo();
+      const adoptado = await adoptarCurso(perfil);
+      if (adoptado) return adoptado;
       const bibliotecaId = await asegurarBiblioteca();
       const carpetaId = await drive.crearCarpeta(`Curso · ${perfil.nombre}`, { padre: trabajo, propiedades: { leoConmigo: 'aula', perfilId: perfil.id } });
       // hermana del aula, no dentro: un lector del aula heredaría lectura de la carpeta de cada compañero
@@ -513,7 +575,9 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
           const resumen = await sincronizador.sincronizar();
           firmas.set(perfilId, firma);
           const permisos = await permisosDeAula(info);
-          return { resumen, ...estadoDeAlumnos({ invitados: info.invitados, invitadosDeTodos: await todasLasInvitaciones(), permisos, dispositivos: resumen.dispositivos, ahora: ahora() }) };
+          // otros cursos de este mismo perfil en Drive (se habilitó dos veces): se avisa en «Alumnos», no se borra nada
+          const otrosCursos = (await drive.buscarCarpeta({ valor: 'aula', perfilId })).filter((c) => c.id !== info.carpetaId).map((c) => ({ id: c.id, nombre: c.name }));
+          return { resumen, otrosCursos, ...estadoDeAlumnos({ invitados: info.invitados, invitadosDeTodos: await todasLasInvitaciones(), permisos, dispositivos: resumen.dispositivos, ahora: ahora() }) };
         })().finally(() => sincronizando.delete(perfilId));
         sincronizando.set(perfilId, promesa);
       }

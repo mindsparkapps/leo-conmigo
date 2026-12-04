@@ -692,13 +692,24 @@ test('la sincronización del aula no toca la cola ni la meta de la sincronizaci�
   assert.equal((await m.tienda.pendientesSync()).length, cola);
 });
 
-/** El mismo perfil P1 habilitado desde OTRO aparato del adulto (misma cuenta): queda un segundo curso con el mismo perfilId. */
-async function segundoCursoDelMismoPerfil(m) {
+/** Otro aparato del adulto (misma cuenta) con el perfil P1 sincronizado, pero sin la meta local de las aulas. */
+async function otroAparatoDelAdulto(m) {
   const tienda2 = crearStoreEnMemoria({ prefijo: 'ad2', desde: 500 });
   await tienda2.guardar('perfiles', { ...(await m.tienda.obtener('perfiles', 'P1')) });
   await tienda2.guardar('palabras', { ...(await m.tienda.obtener('palabras', 'w-perro')) });
-  const adulto2 = crearAulas({ store: tienda2, ...m.nube.dep(ADULTO), emailAdulto: ADULTO, versionApp: '0.34.0' });
+  return { tienda2, adulto2: crearAulas({ store: tienda2, ...m.nube.dep(ADULTO), emailAdulto: ADULTO, versionApp: '0.34.0' }) };
+}
+
+/**
+ * El mismo perfil P1 habilitado desde OTRO aparato del adulto: queda un segundo curso con el mismo perfilId. Desde la v0.65.1
+ * `crearAula` adopta el que ya está en Drive, así que se simula lo de antes (o dos aparatos a la vez): el otro aparato no ve el primero.
+ */
+async function segundoCursoDelMismoPerfil(m) {
+  const { tienda2, adulto2 } = await otroAparatoDelAdulto(m);
+  const primero = m.nube.archivo((await m.adulto.listarAulas()).P1.carpetaId);
+  primero.properties.leoConmigo = 'oculta';
   await adulto2.crearAula(await tienda2.obtener('perfiles', 'P1'));
+  primero.properties.leoConmigo = 'aula';
   await adulto2.invitar('P1', A);
   await adulto2.sincronizarAula('P1');
   return { tienda2, adulto2, aula2: (await adulto2.listarAulas()).P1 };
@@ -744,4 +755,86 @@ test('dos cursos del mismo perfil: si el alumno quedó en el OTRO curso, el adul
   await m.a.aulas.sincronizarComoAlumno({ aula: delCurso1, email: A });
   await m.adulto.sincronizarAula('P1');
   assert.deepEqual(await ids(m.tienda, 'sesiones'), ['s-otro', 's-uno']);
+});
+
+const cursosDeP1 = (m) => crearDriveAulas(m.nube.dep(ADULTO)).buscarCarpeta({ valor: 'aula', perfilId: 'P1' });
+
+test('habilitar desde otro aparato del adulto ADOPTA el curso que ya está en Drive (no crea un segundo)', async () => {
+  const m = await montar();
+  const { aula1 } = await habilitar(m);
+  const { tienda2, adulto2 } = await otroAparatoDelAdulto(m);
+  const adoptado = await adulto2.crearAula(await tienda2.obtener('perfiles', 'P1'));
+
+  assert.equal((await cursosDeP1(m)).length, 1, 'sigue habiendo un solo curso de P1');
+  assert.equal(adoptado.carpetaId, aula1.carpetaId);
+  assert.equal(adoptado.carpetaAlumnosId, aula1.carpetaAlumnosId);
+  assert.equal(adoptado.bibliotecaId, aula1.bibliotecaId);
+  assert.deepEqual(adoptado.invitados, [A]);
+  assert.deepEqual(adoptado.carpetasAlumnos, { [A]: aula1.carpetasAlumnos[A] });
+  assert.deepEqual((await adulto2.listarAulas()).P1, adoptado, 'quedó guardado en la meta local');
+  assert.ok((await vistaDeFichas(tienda2, 'P1').fichas()).some((f) => f.id === fichaA), 'la ficha de A existe en el otro aparato');
+
+  // el avance del alumno llega también al otro aparato, y no hay aviso de cursos repetidos
+  const delCurso = await miAula(m.a);
+  await m.a.store.guardar('sesiones', { id: 's-a', perfilId: 'P1', ensayos: [] });
+  await m.a.aulas.sincronizarComoAlumno({ aula: delCurso, email: A });
+  const r = await adulto2.sincronizarAula('P1');
+  assert.deepEqual(r.otrosCursos, []);
+  assert.equal((await tienda2.obtener('sesiones', 's-a'))?.perfilId, fichaA);
+  // volver a habilitar no crea nada nuevo
+  await adulto2.crearAula(await tienda2.obtener('perfiles', 'P1'));
+  assert.equal((await cursosDeP1(m)).length, 1);
+});
+
+test('si ya hay dos cursos del mismo perfil, se adopta el de `adulto.json` más reciente', async () => {
+  const m = await montar();
+  const { aula1 } = await habilitar(m);
+  const { aula2 } = await segundoCursoDelMismoPerfil(m);
+  const fechar = async (carpetaId, fecha) => {
+    const archivo = (await crearDriveCarpeta({ ...m.nube.dep(ADULTO), carpetaId }).listar()).find((a) => a.name === 'adulto.json');
+    m.nube.archivo(archivo.id).modifiedTime = fecha;
+  };
+  await fechar(aula1.carpetaId, '2099-01-02T00:00:00.000Z');
+  await fechar(aula2.carpetaId, '2099-01-01T00:00:00.000Z');
+  const { tienda2: t3, adulto2: a3 } = await otroAparatoDelAdulto(m);
+  const adoptado = await a3.crearAula(await t3.obtener('perfiles', 'P1'));
+  assert.equal(adoptado.carpetaId, aula1.carpetaId);
+  assert.equal(adoptado.carpetasAlumnos[A], aula1.carpetasAlumnos[A]);
+  assert.equal(adoptado.carpetaAlumnosId, aula1.carpetaAlumnosId, 'el contenedor que guarda las carpetas de SUS alumnos');
+
+  await fechar(aula2.carpetaId, '2099-01-03T00:00:00.000Z');
+  const { tienda2: t4, adulto2: a4 } = await otroAparatoDelAdulto(m);
+  const otro = await a4.crearAula(await t4.obtener('perfiles', 'P1'));
+  assert.equal(otro.carpetaId, aula2.carpetaId);
+  assert.equal(otro.carpetasAlumnos[A], aula2.carpetasAlumnos[A]);
+  assert.equal(otro.carpetaAlumnosId, aula2.carpetaAlumnosId);
+  assert.equal((await cursosDeP1(m)).length, 2, 'no se creó ni se borró ningún curso');
+});
+
+test('con dos cursos del mismo perfil, la sincronización avisa del otro y no borra nada', async () => {
+  const m = await montar();
+  const { aula1 } = await habilitar(m);
+  const { aula2, adulto2 } = await segundoCursoDelMismoPerfil(m);
+  const r = await m.adulto.sincronizarAula('P1');
+  assert.deepEqual(r.otrosCursos.map((c) => c.id), [aula2.carpetaId]);
+  assert.equal(r.otrosCursos[0].nombre, 'Curso · Pedro');
+  assert.deepEqual((await adulto2.sincronizarAula('P1')).otrosCursos.map((c) => c.id), [aula1.carpetaId]);
+  assert.equal((await cursosDeP1(m)).length, 2);
+  // el otro perfil no tiene cursos repetidos
+  assert.deepEqual((await m.adulto.sincronizarAula('P2')).otrosCursos, []);
+});
+
+test('un curso a medio crear (sin `aula.json`) se completa y se adopta', async () => {
+  const m = await montar();
+  const drive = crearDriveAulas(m.nube.dep(ADULTO));
+  const trabajo = await m.adulto.asegurarCarpetaDeTrabajo();
+  const carpeta = await drive.crearCarpeta('Curso · Pedro', { padre: trabajo, propiedades: { leoConmigo: 'aula', perfilId: 'P1' } });
+  const info = await m.adulto.crearAula(await m.tienda.obtener('perfiles', 'P1'));
+  assert.equal(info.carpetaId, carpeta);
+  assert.ok(info.carpetaAlumnosId && info.bibliotecaId);
+  assert.ok((await crearDriveCarpeta({ ...m.nube.dep(ADULTO), carpetaId: carpeta }).listar()).some((a) => a.name === 'aula.json'));
+  assert.equal((await cursosDeP1(m)).length, 1);
+  await m.adulto.invitar('P1', A);
+  await m.adulto.sincronizarAula('P1');
+  assert.equal((await miAula(m.a)).carpetaId, carpeta);
 });

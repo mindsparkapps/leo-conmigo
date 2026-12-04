@@ -112,7 +112,7 @@ let aulasCreadas = null;
 let aulasDe = '';
 let temporizadorAlumnos = null;
 
-const estadoAulaInicial = () => ({ fase: 'reposo', progreso: '', mensaje: '', ultimo: null, alumnos: [], permisosExtranos: [], avisos: [], descartados: 0 });
+const estadoAulaInicial = () => ({ fase: 'reposo', progreso: '', mensaje: '', ultimo: null, alumnos: [], permisosExtranos: [], avisos: [], descartados: 0, otrosCursos: [] });
 
 function publicarAula(perfilId, cambios) {
   estadoAulas.set(perfilId, { ...(estadoAulas.get(perfilId) ?? estadoAulaInicial()), ...cambios });
@@ -165,7 +165,7 @@ export async function sincronizarAulaAhora(perfilId) {
     const r = await (await obtenerAulas()).sincronizarAula(perfilId);
     publicarAula(perfilId, {
       fase: 'reposo', progreso: '', mensaje: '', ultimo: r.resumen.fecha, alumnos: r.alumnos, permisosExtranos: r.permisosExtranos,
-      avisos: r.resumen.avisos, descartados: r.resumen.descartados.total,
+      avisos: r.resumen.avisos, descartados: r.resumen.descartados.total, otrosCursos: r.otrosCursos ?? [],
     });
     return r;
   } catch (error) {

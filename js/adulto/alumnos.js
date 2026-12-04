@@ -314,6 +314,11 @@ export function montar(contenedor) {
         el('p', {}, el('strong', {}, 'Permiso extraño: '), `${p.motivo}${p.email ? ` (${p.email})` : ''}, en ${p.carpeta === 'aula' ? 'la carpeta del curso' : p.carpeta === 'biblioteca' ? 'la Biblioteca' : 'la carpeta del alumno'}. Leo Conmigo no lo puso.`),
         el('button', { type: 'button', class: 'boton secundario chico', disabled: ocupado, onclick: () => quitarExtrano(perfil, p) }, 'Quitar este permiso')));
     }
+    if (e?.otrosCursos?.length) {
+      hecho.push(el('div', { class: 'aviso', role: 'status' },
+        el('p', {}, el('strong', {}, e.otrosCursos.length === 1 ? 'Este perfil tiene otro curso en tu Drive: ' : `Este perfil tiene ${e.otrosCursos.length} cursos más en tu Drive: `),
+          `${[...new Set(e.otrosCursos.map((c) => `«${c.nombre}»`))].join(', ')}, en la carpeta Leo Conmigo. Pasa cuando el perfil se habilitó desde dos aparatos. Este aparato usa uno solo, y lo que tus alumnos subieron al otro igual llega a sus fichas. No se borró nada.`)));
+    }
     if (e?.avisos?.length) {
       hecho.push(el('div', { class: 'aviso', role: 'status' },
         e.descartados ? el('p', {}, el('strong', {}, `Datos del alumno descartados (${e.descartados}): `), 'no se aceptaron porque no son de lo que un alumno puede enviar.') : el('p', {}, el('strong', {}, 'Avisos de la última sincronización:')),
