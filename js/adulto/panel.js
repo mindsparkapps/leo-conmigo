@@ -13,6 +13,8 @@ import { fotoQueSeMuestra } from '../core/curso.js';
 import { crearBloqueFotoAlumno } from './foto-alumno.js';
 import { avisosPendientes, deshacerCambio, marcarVisto, nombreDeAjuste } from '../core/autoajuste.js';
 import { FASES, clasePunto, observarAulas, observarNube, refrescarEstado, textoDeEstado } from '../nube.js';
+import { subirAhoraAlumno, ultimaSubidaAlumno } from '../nube-alumno.js';
+import { haceCuanto } from './alumnos.js';
 
 export const titulo = 'Modo adulto · Leo Conmigo';
 
@@ -43,6 +45,7 @@ export function montar(contenedor, { ir }) {
       zonaAuto,
       zonaNino,
       esAlumno() ? null : zonaNube, // en el celular de un alumno no hay cuenta ni ajustes: menú reducido
+      esAlumno() ? panelSubirAvance() : null,
       zonaEstado,
       el(
         'div',
@@ -106,6 +109,40 @@ export function montar(contenedor, { ir }) {
     liberarFotoPrevia = null;
     liberarUrls();
   };
+}
+
+/**
+ * Celular del alumno: cuándo subió su avance por última vez y «Subir su avance ahora» (un toque: puede abrir la ventana de
+ * Google con el correo del alumno). Lo normal es que suba solo al terminar cada sesión.
+ */
+function panelSubirAvance() {
+  const ultima = ultimaSubidaAlumno();
+  const texto = () => (ultimaSubidaAlumno() ? `Su avance se subió por última vez ${haceCuanto(Date.now() - Date.parse(ultimaSubidaAlumno()))}.` : 'Su avance todavía no se ha subido.');
+  const estado = el('p', { class: 'ayuda', role: 'status' }, texto());
+  const mensaje = el('p', { class: 'ayuda', role: 'status' });
+  const boton = el('button', {
+    type: 'button',
+    class: 'boton',
+    onclick: async () => {
+      boton.disabled = true;
+      mensaje.className = 'ayuda';
+      mensaje.textContent = 'Subiendo su avance…';
+      const r = await subirAhoraAlumno();
+      mensaje.className = r.ok ? 'ayuda' : 'error-texto';
+      mensaje.textContent = r.mensaje;
+      estado.textContent = texto();
+      boton.disabled = false;
+    },
+  }, 'Subir su avance ahora');
+  const viejo = !ultima || Date.now() - Date.parse(ultima) > 24 * 3_600_000;
+  return el('div', { class: 'panel' },
+    el('h2', {}, 'Su avance en el Drive'),
+    estado,
+    el('p', { class: 'ayuda' }, viejo
+      ? 'Hace más de un día que no se sube: su adulto no ve lo último que jugó. Toca el botón y, si aparece la ventana de Google, elige la cuenta del alumno.'
+      : 'Se sube solo al terminar cada sesión, si hay internet. Con el botón se sube ahora.'),
+    el('div', { class: 'acciones' }, boton),
+    mensaje);
 }
 
 // Avisos de lo que la app ajustó sola (fase 14), con «Deshacer» y «Entendido». El niño nunca los ve.

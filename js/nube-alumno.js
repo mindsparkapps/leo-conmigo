@@ -25,6 +25,9 @@ import { REVISAR_NOVEDADES_CADA_MS, elegirAula, modoDeRenovacion, puedeSincroniz
 const CLAVE_ID = 'leo_id_dispositivo';
 const CLAVE_ULTIMA_SYNC = 'leo_alumno_ultima_sync';
 const CLAVE_CUENTA = 'leo_cuenta_google';
+// «la renovación silenciosa ya falló»: se guarda (no solo en memoria) porque en el celular la app se cierra y se vuelve a abrir a
+// menudo; si se olvidara, cada apertura volvería a intentar en silencio y nunca llegaría el toque que abre la ventana de Google
+const CLAVE_FALLO_RENOVACION = 'leo_alumno_renovacion_fallo';
 const META_AULA = 'alumnoAula';
 const ESPERA_INICIAL_MS = 2_000;
 const ESPERA_AL_VOLVER_MS = 1_500;
@@ -42,7 +45,8 @@ export function idDispositivo() {
 
 let aulasSinVentana = null;
 let aulasConVentana = null;
-let silenciosaFallo = false;
+const silenciosaFallo = () => leer(CLAVE_FALLO_RENOVACION) === '1';
+const marcarFallo = (fallo) => { if (fallo) escribir(CLAVE_FALLO_RENOVACION, '1'); else quitar(CLAVE_FALLO_RENOVACION); };
 let enCurso = null;
 let temporizador = null;
 let iniciada = false;
@@ -154,7 +158,7 @@ export async function olvidarTodo({ recargar = true } = {}) {
   try { auth.cerrarSesion(); } catch { /* ya no sirve de nada */ }
   try { (await obtenerStore()).cerrar(); } catch { /* la base puede no abrir */ }
   await borrarBD();
-  for (const clave of [CLAVE_ROL, CLAVE_ID, CLAVE_ULTIMA_SYNC, CLAVE_CUENTA, 'leo_permiso_aulas', 'leo_fondo']) quitar(clave);
+  for (const clave of [CLAVE_ROL, CLAVE_ID, CLAVE_ULTIMA_SYNC, CLAVE_CUENTA, CLAVE_FALLO_RENOVACION, 'leo_permiso_aulas', 'leo_fondo']) quitar(clave);
   try { sessionStorage.clear(); } catch { /* ignorar */ }
   aulasSinVentana = null;
   aulasConVentana = null;
@@ -208,9 +212,33 @@ function puedeSincronizar(aula) {
  */
 export function alTocarJugar() {
   if (!esAlumno()) return;
-  const modo = modoDeRenovacion({ tokenVigente: auth.tokenVigente(), silenciosaFallo, ultimaSync: leer(CLAVE_ULTIMA_SYNC) });
+  const modo = modoDeRenovacion({ tokenVigente: auth.tokenVigente(), silenciosaFallo: silenciosaFallo(), ultimaSync: leer(CLAVE_ULTIMA_SYNC) });
   if (modo === 'ninguna') return;
-  auth.renovarAlTocar({ interactiva: modo === 'interactiva' }).then(() => { silenciosaFallo = false; }).catch(() => { silenciosaFallo = true; });
+  auth.renovarAlTocar({ interactiva: modo === 'interactiva' }).then(() => { marcarFallo(false); }).catch((error) => {
+    console.warn('No se pudo renovar la sesión de Google del alumno:', error?.message ?? error);
+    marcarFallo(true);
+  });
+}
+
+/** Cuándo subió este celular su avance por última vez (ISO), o null. */
+export const ultimaSubidaAlumno = () => leer(CLAVE_ULTIMA_SYNC) || null;
+
+/**
+ * «Subir su avance ahora» (menú adulto del celular del alumno; llamar desde un toque): renueva la sesión de Google, con la
+ * ventana si hace falta, y sincroniza. Devuelve { ok, mensaje }; nunca lanza.
+ */
+export async function subirAhoraAlumno() {
+  if (!esAlumno()) return { ok: false, mensaje: 'Este celular no es de un alumno.' };
+  if (!navigator.onLine) return { ok: false, mensaje: 'No hay internet. Conéctate y vuelve a intentarlo.' };
+  try {
+    await auth.renovarAlTocar({ interactiva: true });
+    marcarFallo(false);
+  } catch (error) {
+    marcarFallo(true);
+    return { ok: false, mensaje: error?.message || 'No se pudo entrar con la cuenta de Google del alumno.' };
+  }
+  const r = await sincronizarAlumno();
+  return r ? { ok: true, mensaje: 'Listo: su avance ya está en el Drive y su adulto puede verlo.' } : { ok: false, mensaje: 'No se pudo subir su avance. Inténtalo de nuevo en un momento.' };
 }
 
 /** Cada 60 s: si `adulto.json` o `aula.json` cambiaron en Drive, se baja lo nuevo. */
