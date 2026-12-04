@@ -223,9 +223,9 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
 
   // Qué había en las carpetas de los alumnos la última vez que se sincronizó (archivos del alumno y su `modifiedTime`): una llamada de lista por alumno.
   const firmas = new Map();
-  async function firmaDelAlumno(info) {
+  async function firmaDelAlumno(info, repetidas = {}) {
     const invitados = new Set(info.invitados);
-    const carpetas = [...info.invitados.map((c) => info.carpetasAlumnos?.[c]), info.carpetaAlumnoId].filter(Boolean);
+    const carpetas = [...info.invitados.map((c) => info.carpetasAlumnos?.[c]), info.carpetaAlumnoId, ...Object.values(repetidas).flat()].filter(Boolean);
     const firma = [];
     for (const carpeta of carpetas) {
       const archivos = await clienteCarpeta(carpeta).listar();
@@ -237,11 +237,32 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
   }
 
   /** La carpeta propia de un alumno para un aula (la nueva, o la `del-alumno/` de antes mientras el adulto no migre). */
-  async function carpetaPropia(aula) {
+  async function carpetaPropia(aula, { aulaJson = null, email = '' } = {}) {
     const todas = await drive.buscarCarpeta({ valor: 'del-alumno', mias: false, perfilId: aula.perfilId });
     // solo vale una carpeta cuyo dueño es el del aula: un tercero no puede hacer que el alumno escriba en una suya
     const delDueno = todas.filter((c) => minuscula(c.owners?.[0]?.emailAddress) === aula.dueno);
-    return delDueno.find((c) => c.parents?.[0] !== aula.carpetaId) ?? delDueno.find((c) => c.parents?.[0] === aula.carpetaId) ?? null;
+    // La que ESTE curso le asignó en `aula.json`: si el adulto tiene dos cursos del mismo perfil (p. ej. lo habilitó desde dos
+    // aparatos), el perfil solo no basta y el alumno podía escribir en la carpeta del otro curso, que su adulto no lee
+    const asignada = (aulaJson?.alumnos ?? []).find((a) => minuscula(a?.email) === minuscula(email))?.carpetaId;
+    const porAula = asignada ? delDueno.find((c) => c.id === asignada) : null;
+    if (porAula) return porAula;
+    const deEsteCorreo = email ? delDueno.filter((c) => !c.properties?.email || minuscula(c.properties.email) === minuscula(email)) : delDueno;
+    return deEsteCorreo.find((c) => c.parents?.[0] !== aula.carpetaId) ?? delDueno.find((c) => c.parents?.[0] === aula.carpetaId) ?? null;
+  }
+
+  /**
+   * (adulto) Las carpetas de un alumno de este perfil que NO son las de este curso: quedan si el perfil se habilitó dos veces
+   * (dos cursos con el mismo `perfilId`). Lo que el alumno subió ahí también es suyo y se lee (solo lectura). correo -> [ids]
+   */
+  async function carpetasRepetidasDeAlumnos(info) {
+    const invitados = new Set(info.invitados.map(minuscula));
+    const salida = {};
+    for (const c of await drive.buscarCarpeta({ valor: 'del-alumno', perfilId: info.perfilId })) {
+      const correo = minuscula(c.properties?.email);
+      if (!correo || !invitados.has(correo) || c.id === info.carpetasAlumnos?.[correo] || c.id === info.carpetaAlumnoId) continue;
+      (salida[correo] ??= []).push(c.id);
+    }
+    return salida;
   }
 
   // ---------------- «Espacio en Drive» (fase 26): ver y limpiar lo repetido o sobrante ----------------
@@ -312,7 +333,8 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
 
     /** ¿Cambió algo en `del-alumno/` desde la última sincronización? (para la revisión cada 60 s) */
     async huboCambios(perfilId) {
-      return (await firmaDelAlumno(await aulaDe(perfilId))) !== firmas.get(perfilId);
+      const info = await aulaDe(perfilId);
+      return (await firmaDelAlumno(info, await carpetasRepetidasDeAlumnos(info))) !== firmas.get(perfilId);
     },
 
     /** Busca o crea `Leo Conmigo/` y comprueba que sea privada: si alguien la compartió a mano, no se habilita a nadie. */
@@ -469,7 +491,8 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
       if (!sincronizando.has(perfilId)) {
         const promesa = (async () => {
           const info = await aulaLista(perfilId);
-          const firma = await firmaDelAlumno(info); // antes de sincronizar: si el alumno escribe mientras tanto, se vuelve a revisar
+          const repetidas = await carpetasRepetidasDeAlumnos(info);
+          const firma = await firmaDelAlumno(info, repetidas); // antes de sincronizar: si el alumno escribe mientras tanto, se vuelve a revisar
           const conocidos = new Set((await store.leerMeta(`aula:${perfilId}:idsMediosConocidos`, [])) ?? []);
           const sincronizador = crearSincronizadorDeAula({
             store: vistaDePerfil(store, perfilId, { idsMediosConocidos: conocidos }),
@@ -480,6 +503,7 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
             carpetaAula: clienteCarpeta(info.carpetaId),
             carpetasAlumnos: Object.fromEntries(info.invitados.filter((c) => info.carpetasAlumnos?.[c]).map((c) => [c, clienteCarpeta(info.carpetasAlumnos[c])])),
             carpetaLegado: info.carpetaAlumnoId ? clienteCarpeta(info.carpetaAlumnoId) : null,
+            carpetasRepetidas: Object.fromEntries(Object.entries(repetidas).map(([c, ids]) => [c, ids.map((id) => clienteCarpeta(id))])),
             carpetaMedios: clienteCarpeta(info.bibliotecaId),
             usadosPorOtros: () => mediosDeOtrosCursos(perfilId),
             invitados: info.invitados,
@@ -534,7 +558,8 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
       if (estaDesvinculado(aulaJson, idDispositivo)) return { desvinculado: true, aula: aulaJson };
       const firma = firmaDelAdulto(await carpetaAula.listar(), aula.dueno); // antes de sincronizar: si el adulto cambia algo mientras tanto, se vuelve a bajar
       // Mi carpeta se busca cada vez: si el adulto migró el aula (fase 23) la carpeta cambió y la de antes ya no me deja escribir
-      const propia = await carpetaPropia(aula);
+      // (la que este curso le asignó en `aula.json`, no la de otro curso del mismo perfil)
+      const propia = await carpetaPropia(aula, { aulaJson, email });
       const carpetaAlumnoId = propia?.id ?? aula.carpetaAlumnoId;
       if (!carpetaAlumnoId) throw new ErrorAula('Tu adulto todavía no terminó de preparar tu carpeta.', { sinAcceso: true });
 

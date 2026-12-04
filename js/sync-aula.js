@@ -63,7 +63,7 @@ const estable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' &
  * @param dispositivo    (alumno) { idDispositivo, nombre, versionApp }
  */
 export function crearSincronizadorDeAula({
-  store, fichas = null, rol, aula, carpetaAula, carpetaAlumno = null, carpetasAlumnos = {}, carpetaLegado = null, carpetaFamilia = null, carpetaMedios = carpetaAula,
+  store, fichas = null, rol, aula, carpetaAula, carpetaAlumno = null, carpetasAlumnos = {}, carpetaLegado = null, carpetasRepetidas = {}, carpetaFamilia = null, carpetaMedios = carpetaAula,
   usadosPorOtros = async () => new Set(), invitados = [], emailPropio = '', duenoEmail = '', dispositivo = null,
   ahora = () => new Date(), alProgreso = () => {}, traerDeApp = blobDeApp,
 }) {
@@ -83,6 +83,8 @@ export function crearSincronizadorDeAula({
   const propia = esAdulto ? carpetaAula : carpetaAlumno;
   const lectoresDeAlumnos = Object.fromEntries(Object.entries(carpetasAlumnos).map(([correo, c]) => [minuscula(correo), soloLeer(c)]));
   const lectorLegado = carpetaLegado ? soloLeer(carpetaLegado) : null;
+  // (adulto) carpetas del mismo alumno en OTRO curso del mismo perfil (el perfil se habilitó dos veces): solo se leen
+  const lectoresRepetidos = Object.fromEntries(Object.entries(carpetasRepetidas).map(([correo, lista]) => [minuscula(correo), lista.map(soloLeer)]));
   const lectorAula = soloLeer(carpetaAula);
   const medios = esAdulto ? carpetaMedios : soloLeer(carpetaMedios);
 
@@ -166,24 +168,39 @@ export function crearSincronizadorDeAula({
         // Aulas de la fase 22: hasta que el alumno vuelva a sincronizar, su avance sigue en el `del-alumno/` de antes
         if (!archivo && lectorLegado) { archivo = suyos(archivosLegado).find((a) => a.name === ARCHIVO_ALUMNO); origen = lectorLegado; }
         const hallado = { correo, ficha: idDeFicha(perfilId, correo), entrantes: null, estado: null };
-        if (archivo) {
-          const doc = await leerArchivoAjeno(origen, archivo, avisos, `${ARCHIVO_ALUMNO} de ${correo}`);
-          if (doc) {
-            const { almacenes, descartados: d } = filtrarEntrantes({ almacenes: doc.almacenes, perfilId, aceptados: aceptaDe(rol, rolOtro) });
-            sumarDescartados(d);
-            const { almacenes: deLaFicha, estado, descartados: extra } = aFicha(almacenes, { cursoId: perfilId, fichaId: hallado.ficha });
-            descartados.total += extra;
+        // Su archivo de este curso y, si el perfil se habilitó dos veces, el que dejó en la carpeta del otro curso: se leen
+        // todos y se combinan (cada registro, su versión más nueva). El estado y lo de la familia salen del más reciente.
+        const repetidos = [];
+        for (const lectorRep of lectoresRepetidos[correo] ?? []) {
+          let lista = [];
+          try { lista = await lectorRep.listar(); } catch (e) { if (e?.sinConexion || e?.sesion) throw e; continue; }
+          repetidos.push({ lector: lectorRep, lista });
+        }
+        const candidatos = [
+          ...(archivo ? [{ lector: origen, archivo }] : []),
+          ...repetidos.map((r) => ({ lector: r.lector, archivo: suyos(r.lista).find((a) => a.name === ARCHIVO_ALUMNO) })).filter((c) => c.archivo),
+        ].sort((a, b) => String(b.archivo.modifiedTime ?? '').localeCompare(String(a.archivo.modifiedTime ?? '')));
+        for (const c of candidatos) {
+          const doc = await leerArchivoAjeno(c.lector, c.archivo, avisos, `${ARCHIVO_ALUMNO} de ${correo}`);
+          if (!doc) continue;
+          const { almacenes, descartados: d } = filtrarEntrantes({ almacenes: doc.almacenes, perfilId, aceptados: aceptaDe(rol, rolOtro) });
+          sumarDescartados(d);
+          const { almacenes: deLaFicha, estado, descartados: extra } = aFicha(almacenes, { cursoId: perfilId, fichaId: hallado.ficha });
+          descartados.total += extra;
+          if (!hallado.entrantes) {
             hallado.entrantes = deLaFicha;
             hallado.estado = estado;
             // lo que la familia agregó (sin fotos ni voces): solo para mostrar nombres en sus estadísticas
             const { contenido, descartados: sobrantes } = limpiarContenidoFamilia(doc.contenidoFamilia, { cursoId: perfilId });
             descartados.total += sobrantes;
             hallado.familia = contenido;
+          } else {
+            for (const [n, lista] of Object.entries(deLaFicha)) hallado.entrantes[n] = fusionarAlmacen(hallado.entrantes[n] ?? [], lista).resultado;
           }
         }
-        // sus dispositivos (de su carpeta y, si aún no se mudó, del `del-alumno/` de antes): el más reciente de cada uno
+        // sus dispositivos (de su carpeta, del `del-alumno/` de antes y de una carpeta repetida): el más reciente de cada uno
         const porId = new Map();
-        for (const [lectorDe, lista] of [[lector, archivos], [lectorLegado, archivosLegado]]) {
+        for (const [lectorDe, lista] of [[lector, archivos], [lectorLegado, archivosLegado], ...repetidos.map((r) => [r.lector, r.lista])]) {
           if (!lectorDe) continue;
           for (const d of await leerDispositivos(lectorDe, lista, correo, avisos)) {
             const previo = porId.get(d.idDispositivo);
