@@ -215,7 +215,7 @@ test('un alumno.json manipulado (palabra, medio, registro de B, perfil ajeno) no
 
   const archivo = m.nube.porNombre('alumno.json', aula1.carpetasAlumnos[A]);
   const doc = m.nube.json(archivo.id);
-  const futuro = '2099-01-01T00:00:00.000Z';
+  const futuro = '2020-01-01T00:00:00.000Z';
   doc.almacenes.palabras = [{ id: 'w-trampa', perfilId: 'P1', texto: 'trampa', updatedAt: futuro }, { id: 'w-perro', perfilId: 'P1', texto: 'CAMBIADA', updatedAt: futuro }];
   doc.almacenes.medios = [{ id: 'm-trampa', mime: 'image/webp', updatedAt: futuro }];
   doc.almacenes.libros = [{ id: 'l1', perfilId: 'P1', titulo: 'CAMBIADO', updatedAt: futuro }];
@@ -254,8 +254,8 @@ test('si el propio alumno.json de A trae registros ajenos (manipulado con su cue
   await m.a.aulas.sincronizarComoAlumno({ aula, email: A });
   const archivo = m.nube.porNombre('alumno.json', aula1.carpetasAlumnos[A]);
   const doc = m.nube.json(archivo.id);
-  doc.almacenes.progresos.push({ id: 'g-ajeno', perfilId: 'P2', updatedAt: '2099-01-01T00:00:00.000Z' });
-  doc.almacenes.palabras = [{ id: 'w-x', perfilId: 'P1', updatedAt: '2099-01-01T00:00:00.000Z' }];
+  doc.almacenes.progresos.push({ id: 'g-ajeno', perfilId: 'P2', updatedAt: '2020-01-01T00:00:00.000Z' });
+  doc.almacenes.palabras = [{ id: 'w-x', perfilId: 'P1', updatedAt: '2020-01-01T00:00:00.000Z' }];
   m.nube.reescribir(archivo.id, doc);
   const r = await m.a.aulas.sincronizarComoAlumno({ aula, email: A });
   assert.equal(await m.a.store.obtener('progresos', 'g-ajeno'), undefined);
@@ -715,6 +715,12 @@ async function segundoCursoDelMismoPerfil(m) {
   return { tienda2, adulto2, aula2: (await adulto2.listarAulas()).P1 };
 }
 
+/** Pone la fecha de modificación del `adulto.json` de un curso (el más reciente es el que el adulto usa). */
+async function fecharAdultoJson(m, carpetaId, fecha) {
+  const archivo = (await crearDriveCarpeta({ ...m.nube.dep(ADULTO), carpetaId }).listar()).find((a) => a.name === 'adulto.json');
+  m.nube.archivo(archivo.id).modifiedTime = fecha;
+}
+
 test('dos cursos del mismo perfil: el alumno escribe en la carpeta que SU curso le asignó, y el adulto la lee', async () => {
   const m = await montar();
   const { aula1 } = await habilitar(m);
@@ -723,8 +729,10 @@ test('dos cursos del mismo perfil: el alumno escribe en la carpeta que SU curso 
 
   const enCarpeta = async (id) => (await crearDriveCarpeta({ ...m.nube.dep(ADULTO), carpetaId: id }).listar()).map((a) => a.name);
   // en cada curso, el alumno escribe en la carpeta que ESE curso le asignó (antes elegía por perfil: la primera que hallaba)
-  for (const [aula, otra] of [[aula2, aula1], [aula1, aula2]]) {
-    const delCurso = (await m.a.aulas.buscarMiAula()).find((x) => x.carpetaId === aula.carpetaId);
+  for (const [i, [aula, otra]] of [[aula2, aula1], [aula1, aula2]].entries()) {
+    await fecharAdultoJson(m, otra.carpetaId, `2020-01-0${i + 1}T00:00:00.000Z`);
+    await fecharAdultoJson(m, aula.carpetaId, `2020-01-0${i + 2}T00:00:00.000Z`); // el curso que el adulto usa ahora
+    const delCurso = (await m.a.aulas.buscarMiAula({ todas: true })).find((x) => x.carpetaId === aula.carpetaId);
     assert.ok(delCurso, 'el alumno ve el curso');
     await m.a.store.guardar('sesiones', { id: `s-${aula.carpetaId}`, perfilId: 'P1', ensayos: [] });
     const antes = (await enCarpeta(otra.carpetasAlumnos[A])).length;
@@ -740,7 +748,7 @@ test('dos cursos del mismo perfil: si el alumno quedó en el OTRO curso, el adul
   const m = await montar();
   const { aula1 } = await habilitar(m);
   const { aula2 } = await segundoCursoDelMismoPerfil(m);
-  const delCurso2 = (await m.a.aulas.buscarMiAula()).find((x) => x.carpetaId === aula2.carpetaId);
+  const delCurso2 = (await m.a.aulas.buscarMiAula({ todas: true })).find((x) => x.carpetaId === aula2.carpetaId);
   await m.a.store.guardar('sesiones', { id: 's-otro', perfilId: 'P1', ensayos: [] });
   await m.a.aulas.sincronizarComoAlumno({ aula: delCurso2, email: A });
 
@@ -750,7 +758,7 @@ test('dos cursos del mismo perfil: si el alumno quedó en el OTRO curso, el adul
   assert.equal(r.alumnos.find((x) => x.email === A).dispositivos.length, 1, 'se ve su dispositivo y cuándo subió');
   assert.equal(aula1.carpetasAlumnos[A] !== aula2.carpetasAlumnos[A], true);
   // y lo combina con lo que haya en la carpeta de este curso (cada registro, su versión más nueva)
-  const delCurso1 = (await m.a.aulas.buscarMiAula()).find((x) => x.carpetaId === aula1.carpetaId);
+  const delCurso1 = (await m.a.aulas.buscarMiAula({ todas: true })).find((x) => x.carpetaId === aula1.carpetaId);
   await m.a.store.guardar('sesiones', { id: 's-uno', perfilId: 'P1', ensayos: [] });
   await m.a.aulas.sincronizarComoAlumno({ aula: delCurso1, email: A });
   await m.adulto.sincronizarAula('P1');
@@ -790,19 +798,16 @@ test('si ya hay dos cursos del mismo perfil, se adopta el de `adulto.json` más 
   const m = await montar();
   const { aula1 } = await habilitar(m);
   const { aula2 } = await segundoCursoDelMismoPerfil(m);
-  const fechar = async (carpetaId, fecha) => {
-    const archivo = (await crearDriveCarpeta({ ...m.nube.dep(ADULTO), carpetaId }).listar()).find((a) => a.name === 'adulto.json');
-    m.nube.archivo(archivo.id).modifiedTime = fecha;
-  };
-  await fechar(aula1.carpetaId, '2099-01-02T00:00:00.000Z');
-  await fechar(aula2.carpetaId, '2099-01-01T00:00:00.000Z');
+  const fechar = (carpetaId, fecha) => fecharAdultoJson(m, carpetaId, fecha);
+  await fechar(aula1.carpetaId, '2020-01-02T00:00:00.000Z');
+  await fechar(aula2.carpetaId, '2020-01-01T00:00:00.000Z');
   const { tienda2: t3, adulto2: a3 } = await otroAparatoDelAdulto(m);
   const adoptado = await a3.crearAula(await t3.obtener('perfiles', 'P1'));
   assert.equal(adoptado.carpetaId, aula1.carpetaId);
   assert.equal(adoptado.carpetasAlumnos[A], aula1.carpetasAlumnos[A]);
   assert.equal(adoptado.carpetaAlumnosId, aula1.carpetaAlumnosId, 'el contenedor que guarda las carpetas de SUS alumnos');
 
-  await fechar(aula2.carpetaId, '2099-01-03T00:00:00.000Z');
+  await fechar(aula2.carpetaId, '2020-01-03T00:00:00.000Z');
   const { tienda2: t4, adulto2: a4 } = await otroAparatoDelAdulto(m);
   const otro = await a4.crearAula(await t4.obtener('perfiles', 'P1'));
   assert.equal(otro.carpetaId, aula2.carpetaId);
@@ -822,6 +827,47 @@ test('con dos cursos del mismo perfil, la sincronización avisa del otro y no bo
   assert.equal((await cursosDeP1(m)).length, 2);
   // el otro perfil no tiene cursos repetidos
   assert.deepEqual((await m.adulto.sincronizarAula('P2')).otrosCursos, []);
+});
+
+test('el celular del alumno se pasa solo al curso que el adulto usa (adulto.json más reciente) y conserva su avance', async () => {
+  const m = await montar();
+  const { aula1 } = await habilitar(m);
+  const { aula2 } = await segundoCursoDelMismoPerfil(m);
+  // el alumno quedó guardado en el curso 2, pero el adulto usa el 1 (como Víctor: el 2 no cambia desde hace días)
+  await fecharAdultoJson(m, aula1.carpetaId, '2020-01-02T00:00:00.000Z');
+  await fecharAdultoJson(m, aula2.carpetaId, '2020-01-01T00:00:00.000Z');
+  const guardada = (await m.a.aulas.buscarMiAula({ todas: true })).find((x) => x.carpetaId === aula2.carpetaId);
+  assert.deepEqual((await m.a.aulas.buscarMiAula()).map((x) => x.carpetaId), [aula1.carpetaId], 'al entrar se ofrece solo el curso que el adulto usa');
+
+  await m.a.store.guardar('sesiones', { id: 's-local', perfilId: 'P1', ensayos: [] });
+  const r = await m.a.aulas.sincronizarComoAlumno({ aula: guardada, email: A });
+  assert.equal(r.curso.carpetaId, aula1.carpetaId, 'devuelve el curso nuevo para guardarlo');
+  assert.equal(r.curso.perfilId, 'P1');
+  assert.ok(await m.a.store.obtener('sesiones', 's-local'), 'el avance local sigue ahí');
+  const enCarpeta = async (id) => (await crearDriveCarpeta({ ...m.nube.dep(ADULTO), carpetaId: id }).listar()).map((a) => a.name);
+  assert.ok((await enCarpeta(aula1.carpetasAlumnos[A])).includes('alumno.json'), 'subió a la carpeta que el curso 1 le asigna');
+  assert.ok(!(await enCarpeta(aula2.carpetasAlumnos[A])).includes('alumno.json'), 'no escribió en el curso 2');
+  await m.adulto.sincronizarAula('P1');
+  assert.equal((await m.tienda.obtener('sesiones', 's-local'))?.perfilId, fichaA, 'el adulto recibe su avance');
+
+  // lo nuevo del adulto (un premio en la Tienda) le llega por el curso 1
+  await m.tienda.guardar('premios', { id: 'pr-nuevo', perfilId: 'P1', nombre: 'Cine', precio: 5 });
+  await m.adulto.sincronizarAula('P1');
+  const r2 = await m.a.aulas.sincronizarComoAlumno({ aula: r.curso, email: A });
+  assert.equal(r2.curso.carpetaId, aula1.carpetaId, 'ya guardado, se queda');
+  assert.ok(await m.a.store.obtener('premios', 'pr-nuevo'), 'le llegó el premio nuevo');
+
+  // si el adulto vuelve a usar el curso 2, el alumno se pasa a ese
+  await m.a.aulas.sincronizarComoAlumno({ aula: r.curso, email: A }); // sin cambios: sigue en el 1
+  await fecharAdultoJson(m, aula2.carpetaId, '2099-01-03T00:00:00.000Z'); // más nuevo que lo que el adulto acaba de escribir en el 1
+  assert.equal((await m.a.aulas.sincronizarComoAlumno({ aula: r2.curso, email: A })).curso.carpetaId, aula2.carpetaId);
+});
+
+test('con un solo curso del perfil, el alumno sigue en el suyo', async () => {
+  const m = await montar();
+  const { aula1 } = await habilitar(m);
+  const r = await m.a.aulas.sincronizarComoAlumno({ aula: await miAula(m.a), email: A });
+  assert.equal(r.curso.carpetaId, aula1.carpetaId);
 });
 
 test('un curso a medio crear (sin `aula.json`) se completa y se adopta', async () => {

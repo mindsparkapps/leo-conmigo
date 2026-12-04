@@ -135,6 +135,7 @@ export async function descargarAula(aula, alProgreso = () => {}) {
     await olvidarTodo({ recargar: false });
     throw new Error('El adulto desvinculó este dispositivo. Pídele que lo vuelva a invitar.');
   }
+  await recordarCurso(aula, r.curso);
   if (!(await store.obtener('perfiles', aula.perfilId))) throw new Error('El curso todavía no tiene sus datos. Pídele a tu adulto que lo sincronice.');
   aplicarApariencia(r.aula);
   await fijarPerfilActivo(aula.perfilId);
@@ -143,6 +144,15 @@ export async function descargarAula(aula, alProgreso = () => {}) {
   pedirAlmacenamientoPersistente();
   await respaldarAlumno({ conVentana: true }); // y se guarda lo de ahora en su Drive
   return r;
+}
+
+/**
+ * Si el adulto tiene dos cursos del mismo perfil, `sincronizarComoAlumno` usa el que el adulto usa y lo devuelve en `curso`:
+ * desde ahí este celular queda en ese curso (mismo perfil: el avance local se conserva y ya se subió a su carpeta).
+ */
+async function recordarCurso(guardada, curso) {
+  if (!curso || curso.carpetaId === guardada.carpetaId) return;
+  await (await obtenerStore()).escribirMeta(META_AULA, curso);
 }
 
 /** El fondo del aula (`aula.json`) lo aplica el alumno; los colores de desarrollo no viajan. */
@@ -185,6 +195,7 @@ export async function sincronizarAlumno() {
       if (!puedeSincronizar(aula)) return null;
       const r = await (await obtenerAulasAlumno()).sincronizarComoAlumno({ aula, email: auth.cuenta().email });
       if (r.desvinculado) { await olvidarTodo(); return null; }
+      await recordarCurso(aula, r.curso);
       aplicarApariencia(r.aula);
       escribir(CLAVE_ULTIMA_SYNC, r.fecha);
       await respaldarAlumno(); // su avance y lo de su familia, en su propio Drive

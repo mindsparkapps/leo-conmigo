@@ -250,6 +250,66 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
     return deEsteCorreo.find((c) => c.parents?.[0] !== aula.carpetaId) ?? delDueno.find((c) => c.parents?.[0] === aula.carpetaId) ?? null;
   }
 
+  /** (alumno) Cuándo escribió el adulto en un curso: `modifiedTime` de su `adulto.json` y, para desempatar, de su `aula.json`. */
+  async function fechaDelCurso(aula) {
+    const delDueno = (await clienteCarpeta(aula.carpetaId).listar()).filter((a) => minuscula(a.owners?.[0]?.emailAddress) === aula.dueno);
+    const fecha = (nombre) => Date.parse(delDueno.find((a) => a.name === nombre)?.modifiedTime ?? '') || 0;
+    return [fecha(ARCHIVO_ADULTO), fecha(ARCHIVO_AULA)];
+  }
+
+  /**
+   * (alumno) De varios cursos con el mismo perfil y el mismo dueño (el adulto habilitó el perfil dos veces) deja solo el que
+   * el adulto usa: el de `adulto.json` más reciente. Si empatan, gana `preferidoId` (el que ya tenía el alumno). Mantiene el orden.
+   */
+  async function soloLosVigentes(aulas, preferidoId = null) {
+    const grupos = new Map();
+    for (const aula of aulas) {
+      const clave = `${aula.dueno}|${aula.perfilId}`;
+      grupos.set(clave, [...(grupos.get(clave) ?? []), aula]);
+    }
+    const salida = [];
+    for (const grupo of grupos.values()) {
+      let mejor = grupo[0];
+      if (grupo.length > 1) {
+        let mejorFecha = null;
+        for (const aula of grupo) {
+          const fecha = await fechaDelCurso(aula);
+          const cmp = mejorFecha ? (fecha[0] - mejorFecha[0]) || (fecha[1] - mejorFecha[1]) : 1;
+          if (cmp > 0 || (cmp === 0 && aula.carpetaId === preferidoId)) { mejor = aula; mejorFecha = fecha; }
+        }
+      }
+      salida.push(mejor);
+    }
+    return salida;
+  }
+
+  /** (alumno) Las aulas compartidas conmigo, cada una con mi carpeta (las que aún no la tienen no cuentan). */
+  async function aulasCompartidas(filtro = () => true) {
+    const salida = [];
+    for (const aula of await drive.buscarAulasCompartidasConmigo()) {
+      if (!aula.properties?.perfilId) continue;
+      const datos = { carpetaId: aula.id, perfilId: aula.properties.perfilId, nombre: aula.name, dueno: minuscula(aula.owners?.[0]?.emailAddress) };
+      if (!filtro(datos)) continue;
+      const propia = await carpetaPropia(datos);
+      if (!propia) continue; // el adulto todavía no terminó de preparar mi carpeta
+      salida.push({ ...datos, carpetaAlumnoId: propia.id });
+    }
+    return salida;
+  }
+
+  /**
+   * (alumno) El curso que el adulto usa para el perfil del aula guardada. Si solo hay uno (lo normal), una llamada de búsqueda
+   * y nada más; si hay varios del mismo perfil y dueño, el de `adulto.json` más reciente.
+   */
+  async function cursoVigente(aula) {
+    const mismos = (await drive.buscarAulasCompartidasConmigo())
+      .filter((c) => c.properties?.perfilId === aula.perfilId && minuscula(c.owners?.[0]?.emailAddress) === aula.dueno);
+    if (mismos.length < 2) return aula;
+    const candidatas = await aulasCompartidas((d) => d.perfilId === aula.perfilId && d.dueno === aula.dueno);
+    if (!candidatas.length) return aula;
+    return (await soloLosVigentes(candidatas, aula.carpetaId))[0];
+  }
+
   /**
    * (adulto) Las carpetas de un alumno de este perfil que NO son las de este curso: quedan si el perfil se habilitó dos veces
    * (dos cursos con el mismo `perfilId`). Lo que el alumno subió ahí también es suyo y se lee (solo lectura). correo -> [ids]
@@ -592,26 +652,26 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
       return firmaDelAdulto(archivos, aula.dueno) !== firmasAdulto.get(aula.perfilId);
     },
 
-    /** Las aulas que me compartieron: [{ carpetaId, carpetaAlumnoId (la carpeta que es solo mía), perfilId, nombre, dueno }]. */
-    async buscarMiAula() {
-      const salida = [];
-      for (const aula of await drive.buscarAulasCompartidasConmigo()) {
-        if (!aula.properties?.perfilId) continue;
-        const datos = { carpetaId: aula.id, perfilId: aula.properties.perfilId, nombre: aula.name, dueno: minuscula(aula.owners?.[0]?.emailAddress) };
-        const propia = await carpetaPropia(datos);
-        if (!propia) continue; // el adulto todavía no terminó de preparar mi carpeta
-        salida.push({ ...datos, carpetaAlumnoId: propia.id });
-      }
-      return salida;
+    /**
+     * Las aulas que me compartieron: [{ carpetaId, carpetaAlumnoId (la carpeta que es solo mía), perfilId, nombre, dueno }].
+     * Si un adulto tiene dos cursos del mismo perfil, solo aparece el que usa (`adulto.json` más reciente); `todas` los deja todos.
+     */
+    async buscarMiAula({ todas = false } = {}) {
+      const salida = await aulasCompartidas();
+      return todas ? salida : soloLosVigentes(salida);
     },
 
     /**
      * Sincroniza este dispositivo del alumno (y lo registra en `del-alumno/dispositivo-<id>.json`).
      * Si el adulto lo desvinculó, no sincroniza nada y devuelve `{ desvinculado: true }`.
+     * Si el adulto tiene otro curso del mismo perfil y es el que usa (`adulto.json` más reciente), sincroniza con ESE y lo devuelve
+     * en `curso` para que se guarde: el avance local (mismo perfil) se sube a la carpeta que ese curso le asigna en `aula.json`.
      * @param aula   un elemento de `buscarMiAula()`
      * @param email  el correo de esta cuenta
+     * @returns {{ ...resumen, aula: aula.json, curso: el aula con la que se sincronizó, desvinculado }}
      */
-    async sincronizarComoAlumno({ aula, email }) {
+    async sincronizarComoAlumno({ aula: guardada, email }) {
+      const aula = await cursoVigente(guardada);
       const carpetaAula = clienteCarpeta(aula.carpetaId);
       const archivoAula = (await carpetaAula.listar()).find((a) => a.name === ARCHIVO_AULA && minuscula(a.owners?.[0]?.emailAddress) === aula.dueno);
       // Drive muestra vacía una carpeta que no se comparte con esta cuenta: sin aula.json, o ya no hay acceso o el aula no está lista
@@ -619,7 +679,7 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
       const aulaJson = await carpetaAula.leerJson(archivoAula.id);
       const error = validarAula(aulaJson, { perfilId: aula.perfilId });
       if (error) throw new ErrorAula(error);
-      if (estaDesvinculado(aulaJson, idDispositivo)) return { desvinculado: true, aula: aulaJson };
+      if (estaDesvinculado(aulaJson, idDispositivo)) return { desvinculado: true, aula: aulaJson, curso: aula };
       const firma = firmaDelAdulto(await carpetaAula.listar(), aula.dueno); // antes de sincronizar: si el adulto cambia algo mientras tanto, se vuelve a bajar
       // Mi carpeta se busca cada vez: si el adulto migró el aula (fase 23) la carpeta cambió y la de antes ya no me deja escribir
       // (la que este curso le asignó en `aula.json`, no la de otro curso del mismo perfil)
@@ -656,7 +716,7 @@ export function crearAulas({ store, obtenerToken, fetchFn, emailAdulto = '', idD
       });
       const resumen = await sincronizador.sincronizar();
       firmasAdulto.set(aula.perfilId, firma);
-      return { ...resumen, aula: aulaJson, desvinculado: false };
+      return { ...resumen, aula: aulaJson, curso: aula, desvinculado: false };
     },
   };
 }
