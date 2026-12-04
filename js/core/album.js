@@ -19,7 +19,7 @@ export const TAMANO_MAX = 24;
 export const MONEDAS_MIN = 1;
 export const MONEDAS_MAX = 50;
 export const PRECIO_MIN = 1;
-export const PRECIO_MAX = 100;
+export const PRECIO_MAX = 9999; // premios grandes (p. ej. 1600 monedas) que se juntan en semanas
 
 const limitar = (n, min, max) => Math.min(max, Math.max(min, n));
 const entero = (valor, porDefecto) => (Number.isFinite(Number(valor)) ? Math.round(Number(valor)) : porDefecto);

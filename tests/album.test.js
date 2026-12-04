@@ -187,7 +187,8 @@ test('nuevoPremio: valida y acota el precio', () => {
   assert.throws(() => nuevoPremio({ perfilId: 'p1', nombre: ' ', precio: 3 }), /nombre/);
   assert.throws(() => nuevoPremio({ nombre: 'x', precio: 3 }), /perfil/);
   assert.equal(nuevoPremio({ perfilId: 'p1', nombre: 'x', precio: 0 }).precio, 1);
-  assert.equal(nuevoPremio({ perfilId: 'p1', nombre: 'x', precio: 500 }).precio, 100);
+  assert.equal(nuevoPremio({ perfilId: 'p1', nombre: 'x', precio: 1600 }).precio, 1600, 'un premio grande (sushi) cabe');
+  assert.equal(nuevoPremio({ perfilId: 'p1', nombre: 'x', precio: 50000 }).precio, 9999);
   assert.equal(nuevoPremio({ perfilId: 'p1', nombre: ' Parque ', precio: 5 }).nombre, 'Parque');
 });
 
