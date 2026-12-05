@@ -13,6 +13,8 @@ import { crearPaginacion } from '../ui/paginacion.js';
 import { filtrarMovimientos, paginar } from '../core/listas.js';
 import { PRECIO_MAX, PRECIO_MIN, canjesPendientes, crearRegalo, nuevoPremio, ordenarPremios } from '../core/album.js';
 import { esAlumno } from '../acceso.js';
+import { vistaDeFichas } from '../store-perfil.js';
+import { traerAvanceDelCurso } from '../nube.js';
 
 export const titulo = 'Tienda y monedas · Leo Conmigo';
 
@@ -29,6 +31,7 @@ export function montar(contenedor) {
   contenedor.append(raiz);
   let vivo = true;
   let selector = null;
+  let avisoVales = ''; // lo que se dijo al marcar pagado un vale (se conserva al repintar)
   let editandoId = null; // id del premio que se está editando (null = agregar uno nuevo)
   const filtros = { tipo: 'todos', signo: 'todos', desde: '', hasta: '', texto: '', pagina: 1, abierto: false }; // se conservan al repintar
 
@@ -46,6 +49,15 @@ export function montar(contenedor) {
     const premiosPorId = new Map(premios.map((p) => [p.id, p]));
     const urls = new Map(await Promise.all(premios.map(async (p) => [p.id, await urlDeMedio(store, p.medioImagenId)])));
     const pendientes = canjesPendientes(datos.movimientos);
+    // Los vales de cada alumno (lo que compró en su celular y llegó a su ficha). Al marcarlo pagado, el archivo del curso
+    // lo avisa y su celular lo quita de su Tienda.
+    const valesAlumnos = [];
+    if (!delAlumno) {
+      const fichas = vistaDeFichas(store, perfil.id);
+      for (const ficha of await fichas.fichas()) {
+        for (const m of canjesPendientes(await fichas.listar('movimientos', { fichaId: ficha.id }))) valesAlumnos.push({ ficha, m });
+      }
+    }
     if (!vivo) return;
 
     const accion = (fn, mensajeEl) => async () => {
@@ -75,10 +87,29 @@ export function montar(contenedor) {
         { class: 'fila-contenido' },
         el('div', { class: 'fila-texto' }, el('strong', {}, m.nota || premiosPorId.get(m.premioId)?.nombre || 'Premio'), el('span', { class: 'ayuda' }, `${fechaCorta(m.fecha)} · ${textoMonedas(-m.cantidad)}`)),
         el('div', { class: 'acciones' },
-          el('button', { type: 'button', class: 'boton chico', onclick: accion(() => store.guardar('movimientos', { ...m, estado: 'entregado' }), mensajeCanjes) }, 'Entregado'),
+          el('button', { type: 'button', class: 'boton chico', onclick: accion(() => store.guardar('movimientos', { ...m, estado: 'entregado' }), mensajeCanjes) }, 'Pagado'),
           el('button', { type: 'button', class: 'boton secundario chico', onclick: () => {
             if (window.confirm('¿Anular este canje? Las monedas vuelven al niño.')) accion(() => store.guardar('movimientos', { ...m, estado: 'anulado' }), mensajeCanjes)();
           } }, 'Anular'),
+        ),
+      ),
+    );
+
+    const mensajeVales = el('p', { class: 'ayuda', role: 'status' }, avisoVales);
+    avisoVales = '';
+    const filasVales = valesAlumnos.map(({ ficha, m }) =>
+      el(
+        'li',
+        { class: 'fila-contenido' },
+        el('div', { class: 'fila-texto' }, el('strong', {}, m.nota || premiosPorId.get(m.premioId)?.nombre || 'Premio'),
+          el('span', { class: 'ayuda' }, `${ficha.nombre || ficha.email} · ${fechaCorta(m.fecha)} · ${textoMonedas(-m.cantidad)}`)),
+        el('div', { class: 'acciones' },
+          el('button', { type: 'button', class: 'boton chico', onclick: accion(async () => {
+            await vistaDeFichas(store, perfil.id).importar('movimientos', [{ ...m, estado: 'entregado', updatedAt: new Date().toISOString() }]);
+            // se publica ya en el archivo del curso para que su celular quite el vale (sin cuenta o sin conexión, después)
+            traerAvanceDelCurso(perfil.id, { automatico: true }).catch(() => {});
+            avisoVales = 'Marcado pagado: desaparecerá de su Tienda la próxima vez que su celular se conecte.';
+          }, mensajeVales) }, 'Pagado'),
         ),
       ),
     );
@@ -213,6 +244,13 @@ export function montar(contenedor) {
         filasPendientes.length ? el('ul', { class: 'lista-simple' }, filasPendientes) : el('p', { class: 'ayuda' }, 'No hay canjes esperando. Cuando el niño elija un premio en la tienda, aparecerá aquí para que se lo entregues.'),
         mensajeCanjes,
       ),
+      valesAlumnos.length || mensajeVales.textContent
+        ? el('div', { class: 'panel' },
+          el('h2', {}, `Vales de los alumnos por pagar (${valesAlumnos.length})`),
+          el('p', { class: 'ayuda' }, 'Lo que cada alumno compró en su celular. Al marcarlo pagado, el vale se quita de su Tienda.'),
+          filasVales.length ? el('ul', { class: 'lista-simple' }, filasVales) : null,
+          mensajeVales)
+        : null,
       el('div', { class: 'panel' },
         el('h2', {}, 'Premios de la tienda'),
         filasPremios.length ? el('ul', { class: 'lista-simple' }, filasPremios) : el('p', { class: 'ayuda' }, 'Todavía no hay premios: el niño no verá la tienda hasta que crees uno.'),

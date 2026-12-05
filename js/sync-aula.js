@@ -39,7 +39,9 @@ const ALMACENES_DEL_ADULTO = enOrden(ALMACENES_DEL_CURSO);
 const ALMACENES_DEL_ALUMNO_Y_CURSO = enOrden([...ALMACENES_DEL_CURSO, ...ALMACENES_DEL_ALUMNO, 'colecciones']);
 
 const MIME_JSON = 'application/json';
-const minuscula = (s) => String(s ?? '').trim().toLowerCase();
+/** Los ids de canjes pagados que trae `adulto.json` (`entregas`): solo textos; cualquier otra cosa se ignora. */
+const idsDeEntregas = (lista) => (Array.isArray(lista) ? [...new Set(lista.filter((x) => typeof x === 'string' && x))].sort() : []);
+const minuscula =(s) => String(s ?? '').trim().toLowerCase();
 const duenoDe = (archivo) => minuscula(archivo?.owners?.[0]?.emailAddress);
 const soloLeer = (c) => ({ listar: () => c.listar(), leerJson: (id) => c.leerJson(id), leerBlob: (id) => c.leerBlob(id) });
 /** JSON con las claves en orden, para comparar objetos sin que cuente el orden en que se armaron. */
@@ -124,11 +126,13 @@ export function crearSincronizadorDeAula({
     let propios = {};
     let limpiarPropio = false;
     let familiaPublicada = null; // (alumno) lo que mi archivo ya dice de la familia
+    let entregasPublicadas = []; // (adulto) los canjes de alumnos que mi archivo ya dice pagados
     if (archivoPropio) {
       const doc = await propia.leerJson(archivoPropio.id);
       const error = validarArchivoAula(doc, { rolEsperado: rol, perfilId });
       if (error) throw new ErrorSync(error);
       familiaPublicada = doc.contenidoFamilia ?? null;
+      entregasPublicadas = idsDeEntregas(doc.entregas);
       // También mi propio archivo se filtra: si alguien lo manipuló con mi cuenta, lo ajeno no entra y el archivo se limpia
       const { almacenes, descartados: d } = filtrarEntrantes({ almacenes: doc.almacenes, perfilId, aceptados: publicaRol(rol) });
       propios = almacenes;
@@ -214,6 +218,14 @@ export function crearSincronizadorDeAula({
       const archivo = archivosAula.find((a) => a.name === ARCHIVO_ADULTO && (!duenoEmail || duenoDe(a) === minuscula(duenoEmail)));
       const doc = archivo ? await leerArchivoAjeno(lectorAula, archivo, avisos, ARCHIVO_ADULTO) : null;
       if (doc) {
+        // Los canjes que el adulto marcó pagados en su aparato: aquí se marcan en MIS movimientos (solo canjes pendientes
+        // míos; el adulto nunca escribe mis registros) y así el vale desaparece de la tienda y el cambio vuelve en mi archivo
+        const pagados = new Set(idsDeEntregas(doc.entregas));
+        if (pagados.size) {
+          const fecha = ahora().toISOString();
+          const marcar = (await store.listar('movimientos')).filter((m) => pagados.has(m.id) && m.tipo === 'canje' && m.estado === 'pendiente' && !m.deleted);
+          if (marcar.length) await store.importar('movimientos', marcar.map((m) => ({ ...m, estado: 'entregado', updatedAt: fecha })));
+        }
         const { almacenes, descartados: d } = filtrarEntrantes({ almacenes: doc.almacenes, perfilId, aceptados: aceptaDe(rol, rolOtro) });
         // El avance y los medios que un adulto de la versión anterior dejó en adulto.json ya no se aceptan: se ignoran sin avisar
         for (const n of LEGADO_DEL_ADULTO) { d.total -= d.porAlmacen[n] ?? 0; delete d.porAlmacen[n]; }
@@ -381,9 +393,19 @@ export function crearSincronizadorDeAula({
     // en `contenidoFamilia` (sin fotos ni voces: esas van a `familia/`).
     const paraPublicar = esAdulto ? resultado : { ...resultado, perfiles: resultado.perfiles.map((p) => (p.id === perfilId ? perfilPublicable(p) : p)) };
     const contenidoFamilia = esAdulto ? undefined : separarFamilia(resultado).contenidoFamilia;
-    const doc = armarArchivoAula({ rol, perfilId, almacenes: paraPublicar, contenidoFamilia, ahora: ahora() });
+    // (adulto) los canjes de cada alumno que marqué pagados aquí: su celular los marca al leerlos
+    let entregas;
+    if (esAdulto) {
+      const ids = new Set();
+      for (const h of deAlumnos) {
+        for (const m of await fichas.listar('movimientos', { fichaId: h.ficha })) if (m.tipo === 'canje' && m.estado === 'entregado') ids.add(m.id);
+      }
+      entregas = [...ids].sort();
+    }
+    const doc = armarArchivoAula({ rol, perfilId, almacenes: paraPublicar, contenidoFamilia, entregas, ahora: ahora() });
     const cambiaFamilia = !esAdulto && estable(doc.contenidoFamilia) !== estable(familiaPublicada ?? limpiarContenidoFamilia(null).contenido);
-    const cambia = !archivoPropio || limpiarPropio || cambiaFamilia || publicaRol(rol).some((nombre) => {
+    const cambiaEntregas = esAdulto && estable(entregas) !== estable(entregasPublicadas);
+    const cambia = !archivoPropio || limpiarPropio || cambiaFamilia || cambiaEntregas || publicaRol(rol).some((nombre) => {
       if (!esAdulto && nombre === 'perfiles') return estable(propios.perfiles ?? []) !== estable(doc.almacenes.perfiles);
       const enDoc = new Set(doc.almacenes[nombre].map((r) => r.id));
       return fusion[nombre].paraPropio.some((r) => enDoc.has(r.id));

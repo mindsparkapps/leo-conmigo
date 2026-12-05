@@ -191,7 +191,7 @@ export function validarAula(doc, { perfilId } = {}) {
  * los almacenes normales.
  * @param contenidoFamilia   (alumno) { palabras, frases, libros, calcomaniasPropias, premios } de `separarFamilia`
  */
-export function armarArchivoAula({ rol, perfilId, almacenes, contenidoFamilia, ahora = new Date() }) {
+export function armarArchivoAula({ rol, perfilId, almacenes, contenidoFamilia, entregas, ahora = new Date() }) {
   const publica = publicaRol(rol);
   const { almacenes: propios } = filtrarEntrantes({ almacenes, perfilId, aceptados: publica });
   const doc = armarDocumento({ almacenes: propios, ahora });
@@ -199,6 +199,8 @@ export function armarArchivoAula({ rol, perfilId, almacenes, contenidoFamilia, a
   for (const nombre of publica) soloPublicados[nombre] = doc.almacenes[nombre];
   const archivo = { ...doc, almacenes: soloPublicados, perfilId, rol };
   if (rol === 'alumno') archivo.contenidoFamilia = limpiarContenidoFamilia(contenidoFamilia, { cursoId: perfilId }).contenido;
+  // (adulto) ids de los canjes de alumnos que el adulto marcó pagados: el celular de cada alumno marca los suyos
+  if (rol === 'adulto' && Array.isArray(entregas)) archivo.entregas = [...new Set(entregas.filter((x) => typeof x === 'string' && x))].sort();
   return archivo;
 }
 
@@ -216,6 +218,7 @@ export function validarArchivoAula(doc, { rolEsperado, perfilId }) {
   if (doc.contenidoFamilia !== undefined && (rolEsperado !== 'alumno' || !doc.contenidoFamilia || typeof doc.contenidoFamilia !== 'object' || Array.isArray(doc.contenidoFamilia))) {
     return 'El archivo del aula está dañado: el contenido de la familia no se entiende.';
   }
+  if (doc.entregas !== undefined && (rolEsperado !== 'adulto' || !Array.isArray(doc.entregas))) return 'El archivo del aula está dañado: la lista de premios pagados no se entiende.';
   return null;
 }
 

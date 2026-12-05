@@ -1255,6 +1255,9 @@ img.calcomania-grande { border-width: 3px; border-radius: 24px; }
 .caja-colores input[type="color"] { width: 48px; height: 36px; padding: 0; border: 2px solid var(--borde-fuerte); border-radius: 8px; background: none; cursor: pointer; }
 .premio-carta .miniatura-grande { width: clamp(96px, 20vmin, 150px); height: clamp(96px, 20vmin, 150px); }
 .premio-lejos { opacity: 0.75; }
+/* Vale de un premio comprado: borde punteado, como un cupón, hasta que el adulto lo marca pagado */
+.vale-carta { position: relative; border-style: dashed; border-color: var(--verde); }
+.vale-cantidad { position: absolute; top: 8px; right: 10px; font-weight: 800; font-size: 1.3rem; }
 .premio-nombre { font-size: 1.5rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .premio-nombre-grande { font-size: clamp(2rem, 7vmin, 3.2rem); margin: 0; }
 .premio-precio { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }

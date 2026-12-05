@@ -12,7 +12,7 @@ import { rutaPermitidaAlumno } from '../js/core/dispositivo-alumno.js';
 import { planDeMedios } from '../js/core/sync.js';
 import { cargarMonedas, comprarSobre } from '../js/albumes.js';
 import { cargarColecciones } from '../js/colecciones.js';
-import { crearCanje, crearPagoLeccion, crearRegalo, nuevoPremio, premiosVisibles, resumenDeMonedas } from '../js/core/album.js';
+import { canjesPendientes, crearCanje, crearPagoLeccion, crearRegalo, nuevoPremio, premiosVisibles, resumenDeMonedas } from '../js/core/album.js';
 import { listarColecciones, nuevaColeccion } from '../js/core/colecciones.js';
 import { planDeBorradoDePerfil } from '../js/core/borrar-perfil.js';
 import { crearDriveFalso, crearNubeFalsa } from './drive-falso.js';
@@ -408,4 +408,41 @@ test('el respaldo del alumno incluye álbumes y premios de la familia y se recup
   assert.equal((await tel2.listar('premios'))[0].origen, 'familia');
   assert.equal((await tel2.listar('movimientos')).reduce((s, x) => s + x.cantidad, 0), 40);
   assert.deepEqual(await bytesDe((await tel2.obtener('medios', 'm-port')).blob), [1]);
+});
+
+test('vale de la tienda: el alumno canjea, el adulto lo marca pagado en su aparato y el celular del alumno lo quita', async () => {
+  const m = await montar();
+  const aula = await miAula(m.a);
+  await m.a.aulas.sincronizarComoAlumno({ aula, email: A });
+  const perfil = await m.a.store.obtener('perfiles', 'P1');
+  const premio = await m.a.store.guardar('premios', nuevoPremio({ perfilId: 'P1', nombre: 'Sushi', precio: 20, emoji: '🍣' }));
+  await m.a.store.guardar('movimientos', crearRegalo({ perfilId: 'P1', cantidad: 50, nota: 'Del abuelo' }));
+  const canje = await m.a.store.guardar('movimientos', crearCanje({ perfilId: 'P1', premio }));
+  assert.deepEqual(canjesPendientes((await cargarMonedas(m.a.store, perfil)).movimientos).map((x) => x.id), [canje.id], 'el vale se ve en su tienda');
+
+  // llega a la ficha del adulto, que lo marca pagado
+  await m.a.aulas.sincronizarComoAlumno({ aula, email: A });
+  await m.adulto.sincronizarAula('P1');
+  const fichas = vistaDeFichas(m.tienda, 'P1');
+  const [enFicha] = canjesPendientes(await fichas.listar('movimientos', { fichaId: fichaA }));
+  assert.equal(enFicha.id, canje.id);
+  await fichas.importar('movimientos', [{ ...enFicha, estado: 'entregado', updatedAt: '2026-11-06T00:00:00.000Z' }]);
+  await m.adulto.sincronizarAula('P1');
+  const info = (await m.adulto.listarAulas()).P1;
+  const docAdulto = m.nube.json(m.nube.porNombre('adulto.json', info.carpetaId).id);
+  assert.deepEqual(docAdulto.entregas, [canje.id], 'el archivo del curso dice qué canjes están pagados');
+
+  // otra sincronización del adulto con lo viejo del alumno no lo vuelve a «por pagar»
+  await m.adulto.sincronizarAula('P1');
+  assert.deepEqual(canjesPendientes(await fichas.listar('movimientos', { fichaId: fichaA })), []);
+
+  // el celular del alumno lo marca pagado: el vale desaparece y el saldo no cambia
+  await m.a.aulas.sincronizarComoAlumno({ aula, email: A });
+  const datos = await cargarMonedas(m.a.store, perfil);
+  assert.deepEqual(canjesPendientes(datos.movimientos), []);
+  assert.equal(datos.movimientos.find((x) => x.id === canje.id).estado, 'entregado');
+  assert.equal(datos.saldo, 30);
+  // y el cambio vuelve en su archivo
+  await m.adulto.sincronizarAula('P1');
+  assert.equal((await fichas.listar('movimientos', { fichaId: fichaA })).find((x) => x.id === canje.id).estado, 'entregado');
 });

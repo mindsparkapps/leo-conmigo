@@ -19,7 +19,7 @@ import { lanzarMonedas } from '../ui/monedas-vuelo.js';
 import { cargarColecciones, urlDeSobre } from '../colecciones.js';
 import { coleccionCompleta } from '../core/colecciones.js';
 import { COLORES_CAJAS_PREDETERMINADOS, coloresDeCajas, fijarColoresDeCajas, saltarLeccionActivo } from '../dev.js';
-import { crearCanje, crearRegalo, premiosVisibles, puedeCanjear } from '../core/album.js';
+import { canjesPendientes, crearCanje, crearRegalo, premiosVisibles, puedeCanjear } from '../core/album.js';
 import { normalizarAjustes } from '../core/modelos.js';
 
 export const titulo = NOMBRE_APP;
@@ -171,6 +171,27 @@ async function iniciar(zona, estaVivo) {
       }),
     );
     if (!estaVivo() || mia !== secuencia) return;
+    // Los vales: cada premio comprado queda aquí (×1 por compra) hasta que un adulto lo marque pagado
+    const porPremio = new Map();
+    for (const m of canjesPendientes(datos.movimientos)) {
+      const clave = m.premioId ?? m.nota ?? m.id;
+      const grupo = porPremio.get(clave) ?? { premio: datos.premios.find((p) => p.id === m.premioId) ?? { nombre: m.nota || 'Premio' }, cantidad: 0 };
+      grupo.cantidad += 1;
+      porPremio.set(clave, grupo);
+    }
+    const vales = await Promise.all([...porPremio.values()].map(async ({ premio, cantidad }) => el(
+      'button',
+      {
+        type: 'button',
+        class: 'premio-carta vale-carta',
+        'aria-label': `Vale: ${premio.nombre}${cantidad > 1 ? `, ${cantidad}` : ''}. Pídeselo a un adulto`,
+        onclick: () => { if (!ocupado && toqueValido()) decir('Pídeselo a un adulto', { siempre: true }); },
+      },
+      await imagenDe(premio),
+      el('span', { class: 'premio-nombre' }, premio.nombre),
+      el('span', { class: 'vale-cantidad' }, `×${cantidad}`),
+    )));
+    if (!estaVivo() || mia !== secuencia) return;
     const precioSobre = precioDeSobre(datos.album);
     const alcanzaSobre = datos.saldo >= precioSobre;
     // Un sobre por álbum (el de la app y cada álbum cargado), cada uno con su imagen
@@ -258,6 +279,8 @@ async function iniciar(zona, estaVivo) {
         aviso ? el('p', { class: 'mensaje-nino mensaje-premio', role: 'status' }, aviso) : null,
         // Productos (sobre y premios) a la izquierda y láminas repetidas a la derecha cuando la pantalla es ancha (CSS)
         el('div', { class: 'tienda-productos' },
+          vales.length ? el('h2', { class: 'tienda-titulo' }, 'Mis vales') : null,
+          vales.length ? el('div', { class: 'tienda-grilla tienda-vales' }, vales) : null,
           sobres.length ? el('div', { class: 'tienda-grilla' }, sobres) : el('p', { class: 'mensaje-nino' }, '¡Completaste todos tus álbumes!'),
           premios.length ? el('h2', { class: 'tienda-titulo' }, 'Premios') : null,
           premios.length ? el('div', { class: 'tienda-grilla' }, cartas) : el('p', { class: 'mensaje-nino' }, 'Todavía no hay premios.'),
