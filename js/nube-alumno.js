@@ -31,6 +31,8 @@ const CLAVE_FALLO_RENOVACION = 'leo_alumno_renovacion_fallo';
 const META_AULA = 'alumnoAula';
 const ESPERA_INICIAL_MS = 2_000;
 const ESPERA_AL_VOLVER_MS = 1_500;
+/** Se avisa en `window` tras cada sincronización correcta: la pantalla abierta (la Tienda) se repinta con lo que llegó. */
+export const EVENTO_CURSO_SINCRONIZADO = 'leo:curso-sincronizado';
 
 const leer = (clave) => { try { return localStorage.getItem(clave); } catch { return null; } };
 const escribir = (clave, valor) => { try { localStorage.setItem(clave, valor); } catch { /* sin almacenamiento */ } };
@@ -198,6 +200,7 @@ export async function sincronizarAlumno() {
       await recordarCurso(aula, r.curso);
       aplicarApariencia(r.aula);
       escribir(CLAVE_ULTIMA_SYNC, r.fecha);
+      globalThis.dispatchEvent?.(new Event(EVENTO_CURSO_SINCRONIZADO));
       await respaldarAlumno(); // su avance y lo de su familia, en su propio Drive
       return r;
     } catch (error) {
@@ -224,8 +227,9 @@ function puedeSincronizar(aula) {
 export function alTocarJugar() {
   if (!esAlumno()) return;
   const modo = modoDeRenovacion({ tokenVigente: auth.tokenVigente(), silenciosaFallo: silenciosaFallo(), ultimaSync: leer(CLAVE_ULTIMA_SYNC) });
-  if (modo === 'ninguna') return;
-  auth.renovarAlTocar({ interactiva: modo === 'interactiva' }).then(() => { marcarFallo(false); }).catch((error) => {
+  if (modo === 'ninguna') { revisarNovedades(); return; } // sesión vigente: solo si el adulto cambió algo
+  // con la sesión renovada se sincroniza enseguida (en una lección espera a que termine): así llega lo nuevo del curso
+  auth.renovarAlTocar({ interactiva: modo === 'interactiva' }).then(() => { marcarFallo(false); sincronizarAlumno(); }).catch((error) => {
     console.warn('No se pudo renovar la sesión de Google del alumno:', error?.message ?? error);
     marcarFallo(true);
   });

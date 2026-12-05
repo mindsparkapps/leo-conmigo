@@ -21,6 +21,7 @@ import { coleccionCompleta } from '../core/colecciones.js';
 import { COLORES_CAJAS_PREDETERMINADOS, coloresDeCajas, fijarColoresDeCajas, saltarLeccionActivo } from '../dev.js';
 import { canjesPendientes, crearCanje, crearRegalo, premiosVisibles, puedeCanjear } from '../core/album.js';
 import { normalizarAjustes } from '../core/modelos.js';
+import { EVENTO_CURSO_SINCRONIZADO } from '../nube-alumno.js';
 
 export const titulo = NOMBRE_APP;
 
@@ -45,12 +46,16 @@ export function montar(contenedor, { ir }) {
   contenedor.append(vista);
 
   let vivo = true;
-  iniciar(zona, () => vivo).catch((error) => {
+  let repintar = null; // lo deja `iniciar`: vuelve a pintar la lista si llegan premios nuevos o vales pagados
+  const alSincronizar = () => repintar?.();
+  window.addEventListener(EVENTO_CURSO_SINCRONIZADO, alSincronizar);
+  iniciar(zona, () => vivo, (fn) => { repintar = fn; }).catch((error) => {
     console.error(error);
     zona.replaceChildren(el('p', { class: 'mensaje-nino' }, 'Algo no funcionó. Toca la casa para volver.'));
   });
   return () => {
     vivo = false;
+    window.removeEventListener(EVENTO_CURSO_SINCRONIZADO, alSincronizar);
     detener();
     liberarUrls();
     // las ventas ya están guardadas: aunque queden monedas volando, el monedero se muestra completo
@@ -58,7 +63,7 @@ export function montar(contenedor, { ir }) {
   };
 }
 
-async function iniciar(zona, estaVivo) {
+async function iniciar(zona, estaVivo, fijarRepintar = () => {}) {
   const store = await obtenerStore();
   const perfil = await perfilActivo();
   if (!estaVivo()) return;
@@ -142,7 +147,11 @@ async function iniciar(zona, estaVivo) {
     enVuelo -= 1;
   }
 
+  let enLista = false; // solo se repinta sola la lista, nunca la confirmación de un premio ni un sobre abierto
+  fijarRepintar(() => { if (enLista && !ocupado && !enVuelo) lista().catch((error) => console.error(error)); });
+
   async function lista() {
+    enLista = true;
     const mia = ++secuencia;
     const datos = await cargarMonedas(store, perfil);
     if (!estaVivo() || mia !== secuencia) return;
@@ -339,6 +348,7 @@ async function iniciar(zona, estaVivo) {
         await lista();
         return;
       }
+      enLista = false;
       fijarSaldo(r.saldo); // el total de la esquina baja al comprar
       const propiasPorId = mapaDePropias(await store.listar('calcomaniasPropias', { perfilId: perfil.id }));
       const dibujos = (await Promise.all(r.codigos.map((c) => nodoDeCalcomania(store, c, propiasPorId, { clase: 'calcomania-grande', decorativo: true })))).filter(Boolean);
@@ -360,6 +370,7 @@ async function iniciar(zona, estaVivo) {
   }
 
   async function confirmar(premio) {
+    enLista = false;
     const imagen = await imagenDe(premio);
     if (!estaVivo()) return;
     ultimoToque = performance.now(); // el dedo que eligió el premio no confirma por accidente

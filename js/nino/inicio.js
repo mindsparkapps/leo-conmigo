@@ -138,8 +138,9 @@ async function pintar(vista, ir, estaVivo) {
         },
       desactivado: !hayQuePracticar && !saltarLeccionActivo(),
     }),
-    botonMenu({ clase: 'menu-tienda', etiqueta: 'Tienda', icono: ICONO_TIENDA, alTocar: irA('/nino/tienda') }),
-    botonMenu({ clase: 'menu-album', etiqueta: 'Álbum', icono: ICONO_ALBUM, alTocar: irA('/nino/albumes') }),
+    // alumno: el toque también renueva su sesión de Google y trae lo nuevo del curso (premios, vales pagados)
+    botonMenu({ clase: 'menu-tienda', etiqueta: 'Tienda', icono: ICONO_TIENDA, alTocar: () => { alTocarJugar(); irA('/nino/tienda')(); } }),
+    botonMenu({ clase: 'menu-album', etiqueta: 'Álbum', icono: ICONO_ALBUM, alTocar: () => { alTocarJugar(); irA('/nino/albumes')(); } }),
     botonMenu({ clase: 'menu-calendario', etiqueta: 'Calendario', icono: ICONO_CALENDARIO, alTocar: irA('/nino/calendario') }),
     escritura,
     hayLibros ? botonMenu({ clase: 'menu-libro', etiqueta: 'Libros', icono: ICONO_LIBRO, alTocar: irA('/nino/libros') }) : null,

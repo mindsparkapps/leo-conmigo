@@ -15,6 +15,7 @@ import { PRECIO_MAX, PRECIO_MIN, canjesPendientes, crearRegalo, nuevoPremio, ord
 import { esAlumno } from '../acceso.js';
 import { vistaDeFichas } from '../store-perfil.js';
 import { traerAvanceDelCurso } from '../nube.js';
+import { panelSincronizarAlumno } from './sincronizar-alumno.js';
 
 export const titulo = 'Tienda y monedas · Leo Conmigo';
 
@@ -225,6 +226,8 @@ export function montar(contenedor) {
 
     raiz.replaceChildren(
       cabecera('Tienda y monedas'),
+      // celular del alumno: traer ya los premios nuevos del curso y los vales que su adulto marcó pagados
+      delAlumno ? panelSincronizarAlumno({ alTerminar: () => { if (vivo) pintar().catch((error) => mostrarError(raiz, error)); } }) : null,
       el('div', { class: 'panel' },
         el('h2', {}, 'Monedas del niño'),
         el('div', { class: 'fila-contenido' }, crearCofre({ saldo: datos.saldo, compacto: true }), el('a', { class: 'boton secundario', href: '#/adulto/album' }, 'Álbum')),
